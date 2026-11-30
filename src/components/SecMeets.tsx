@@ -542,7 +542,6 @@ function F2FTemplateCard({
   onSaveDetails: (patch: MeetingPatch) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
-  const [editingMeeting, setEditingMeeting] = useState(false);
   const [draft, setDraft] = useState(meeting.f2fTemplateUrl);
   const [draftLabel, setDraftLabel] = useState(meeting.f2fButtonLabel);
   const [draftTitle, setDraftTitle] = useState(meeting.title);
@@ -552,9 +551,20 @@ function F2FTemplateCard({
   const draftUrl = safeExternalUrl(draft);
   const buttonLabel = meeting.f2fButtonLabel.trim() || DEFAULT_F2F_BUTTON_LABEL;
 
+  const resetDrafts = () => {
+    setDraft(meeting.f2fTemplateUrl);
+    setDraftLabel(meeting.f2fButtonLabel);
+    setDraftTitle(meeting.title);
+    setDraftKind(meeting.kind);
+    setDraftMeetingDate(meeting.meetingDate);
+  };
+  const openEditor = () => {
+    resetDrafts();
+    setEditing(true);
+  };
+
   useEffect(() => {
     setEditing(false);
-    setEditingMeeting(false);
     setDraft(meeting.f2fTemplateUrl);
     setDraftLabel(meeting.f2fButtonLabel);
     setDraftTitle(meeting.title);
@@ -578,12 +588,12 @@ function F2FTemplateCard({
           <span className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable.</span>
         )}
         {isLead && (
-          <button onClick={() => setEditing((current) => !current)} disabled={busy} className={ghostButton}>
+          <button onClick={openEditor} disabled={busy} className={ghostButton}>
             <Pencil className="w-3.5 h-3.5" /> Edit button
           </button>
         )}
         {isLead && (
-          <button onClick={() => setEditingMeeting((current) => !current)} disabled={busy} className={ghostButton}>
+          <button onClick={openEditor} disabled={busy} className={ghostButton}>
             <Pencil className="w-3.5 h-3.5" /> Edit meeting
           </button>
         )}
@@ -600,90 +610,96 @@ function F2FTemplateCard({
         )}
       </div>
       {editing && (
-        <div className="space-y-2">
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Google Docs template URL</span>
-            <input
-              className={inputClass}
-              type="url"
-              value={draft}
-              disabled={busy}
-              onChange={(event) => setDraft(event.target.value)}
-              placeholder="https://docs.google.com/document/..."
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Button label</span>
-            <input
-              className={inputClass}
-              value={draftLabel}
-              disabled={busy}
-              onChange={(event) => setDraftLabel(event.target.value)}
-              placeholder="Open minutes template"
-            />
-          </label>
-          <div className="flex justify-end gap-1.5">
-            <button onClick={() => {
-              setDraft(meeting.f2fTemplateUrl);
-              setDraftLabel(meeting.f2fButtonLabel);
-              setEditing(false);
-            }} className={ghostButton}>
-              <X className="w-3.5 h-3.5" /> Cancel
-            </button>
-            <button
-              disabled={busy || !draftUrl || !draftLabel.trim()}
-              onClick={write(async () => {
-                const ok = await saveSecMeetF2FTemplate(meeting.id, draftUrl, draftLabel);
-                if (ok) setEditing(false);
-                return ok;
-              })}
-              className={primaryButton}
-            >
-              <Check className="w-3.5 h-3.5" /> Save button
-            </button>
-          </div>
-        </div>
-      )}
-      {editingMeeting && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Title</span>
-            <input className={inputClass} value={draftTitle} disabled={busy} onChange={(event) => setDraftTitle(event.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting date</span>
-            <input type="date" className={inputClass} value={draftMeetingDate} disabled={busy} onChange={(event) => setDraftMeetingDate(event.target.value)} />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting modality</span>
-            <select className={inputClass} value={draftKind} disabled={busy} onChange={(event) => setDraftKind(event.target.value as SecMeetKind)}>
-              {MEETING_KIND_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-            </select>
-          </label>
-          <div className="sm:col-span-3 flex justify-end gap-1.5">
-            <button
-              onClick={() => {
-                setDraftTitle(meeting.title);
-                setDraftKind(meeting.kind);
-                setDraftMeetingDate(meeting.meetingDate);
-                setEditingMeeting(false);
-              }}
-              disabled={busy}
-              className={ghostButton}
-            >
-              <X className="w-3.5 h-3.5" /> Cancel
-            </button>
-            <button
-              onClick={write(async () => {
-                const ok = await onSaveDetails({ title: draftTitle, kind: draftKind, meetingDate: draftMeetingDate });
-                if (ok) setEditingMeeting(false);
-                return ok;
-              })}
-              disabled={busy || !draftTitle.trim()}
-              className={primaryButton}
-            >
-              <Check className="w-3.5 h-3.5" /> Save details
-            </button>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-900/50 backdrop-blur-[1px]"
+          onClick={() => { if (!busy) { resetDrafts(); setEditing(false); } }}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit section meeting"
+        >
+          <div
+            className="w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 shadow-xl p-4"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-xs font-black text-neutral-900 dark:text-neutral-100">Edit section meeting</h3>
+              <button
+                onClick={() => { resetDrafts(); setEditing(false); }}
+                disabled={busy}
+                className="p-1 rounded-md text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 cursor-pointer disabled:opacity-50"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="block space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Title</span>
+                <input className={inputClass} value={draftTitle} disabled={busy} onChange={(event) => setDraftTitle(event.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting date</span>
+                <input type="date" className={inputClass} value={draftMeetingDate} disabled={busy} onChange={(event) => setDraftMeetingDate(event.target.value)} />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting modality</span>
+                <select className={inputClass} value={draftKind} disabled={busy} onChange={(event) => setDraftKind(event.target.value as SecMeetKind)}>
+                  {MEETING_KIND_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Google Docs template URL</span>
+                <input
+                  className={inputClass}
+                  type="url"
+                  value={draft}
+                  disabled={busy}
+                  onChange={(event) => setDraft(event.target.value)}
+                  placeholder="https://docs.google.com/document/..."
+                />
+              </label>
+              <label className="block space-y-1 sm:col-span-2">
+                <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Button label</span>
+                <input
+                  className={inputClass}
+                  value={draftLabel}
+                  disabled={busy}
+                  onChange={(event) => setDraftLabel(event.target.value)}
+                  placeholder="Open minutes template"
+                />
+              </label>
+              <div className="sm:col-span-2 flex justify-end gap-1.5">
+                <button
+                  onClick={() => { resetDrafts(); setEditing(false); }}
+                  disabled={busy}
+                  className={ghostButton}
+                >
+                  <X className="w-3.5 h-3.5" /> Cancel
+                </button>
+                <button
+                  disabled={busy || !draftTitle.trim() || !draftUrl || !draftLabel.trim()}
+                  onClick={write(async () => {
+                    const detailsSaved = await onSaveDetails({
+                      title: draftTitle,
+                      kind: draftKind,
+                      meetingDate: draftMeetingDate
+                    });
+                    if (!detailsSaved) return false;
+                    const templateSaved = await saveSecMeetF2FTemplate(
+                      meeting.id,
+                      draftUrl,
+                      draftLabel,
+                      draftKind !== "asynchronous"
+                    );
+                    if (templateSaved) setEditing(false);
+                    return templateSaved;
+                  })}
+                  className={primaryButton}
+                >
+                  <Check className="w-3.5 h-3.5" /> Save changes
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

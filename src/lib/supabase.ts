@@ -1447,11 +1447,12 @@ export async function updateSecMeet(
   return true;
 }
 
-/** Saves the F2F template and completes the meeting once its link and label are set. */
+/** Saves the template and optionally completes the link-based meeting. */
 export async function saveSecMeetF2FTemplate(
   meetingId: string,
   templateUrl: string,
-  buttonLabel: string
+  buttonLabel: string,
+  completeMeeting = true
 ): Promise<boolean> {
   if (!supabase || !templateUrl.trim() || !buttonLabel.trim()) return false;
   const { error } = await supabase.from("sec_meet_f2f_templates").upsert({
@@ -1464,7 +1465,7 @@ export async function saveSecMeetF2FTemplate(
     console.error("Error saving F2F template link:", error.message);
     return false;
   }
-  return updateSecMeet(meetingId, { status: "Completed" });
+  return completeMeeting ? updateSecMeet(meetingId, { status: "Completed" }) : true;
 }
 
 export async function deleteSecMeet(meetingId: string): Promise<boolean> {
