@@ -1255,6 +1255,10 @@ function secMeetStatusFromDb(raw: unknown): SecMeetStatus {
   return raw === "Completed" || raw === "In Progress" ? raw : "Not Started";
 }
 
+function secMeetKindFromDb(raw: unknown): SecMeetKind {
+  return raw === "asynchronous" || raw === "hybrid" || raw === "online" ? raw : "f2f";
+}
+
 /**
  * Every meeting with its agenda, tasks, attendance and minutes in one pass.
  * Progress is fetched separately because a member only ever receives their own
@@ -1316,7 +1320,7 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
       id: meetingId,
       seq: Number(row.seq) || 0,
       title: String(row.title ?? ""),
-      kind: row.kind === "asynchronous" ? "asynchronous" : "f2f",
+      kind: secMeetKindFromDb(row.kind),
       f2fTemplateUrl: f2fTemplateByMeeting.get(meetingId)?.url || "",
       f2fButtonLabel: f2fTemplateByMeeting.get(meetingId)?.buttonLabel || DEFAULT_F2F_BUTTON_LABEL,
       status: secMeetStatusFromDb(row.status),
@@ -1393,7 +1397,7 @@ export async function createSecMeet(input: {
     console.error("Error creating section meeting:", error.message);
     return null;
   }
-  if (input.kind === "f2f") {
+  if (input.kind !== "asynchronous") {
     const { error: linkError } = await supabase.from("sec_meet_f2f_templates").insert({
       meeting_id: data.id,
       template_url: DEFAULT_F2F_TEMPLATE_URL,
@@ -1414,14 +1418,26 @@ export async function createSecMeet(input: {
 
 export async function updateSecMeet(
   meetingId: string,
-  patch: Partial<Pick<SecMeet, "title" | "status" | "meetingDate" | "details">>
+  patch: Partial<Pick<SecMeet, "title" | "status" | "meetingDate" | "details" | "kind">>
 ): Promise<boolean> {
   if (!supabase) return false;
+  if (patch.kind && patch.kind !== "asynchronous") {
+    const { error } = await supabase.from("sec_meet_f2f_templates").upsert({
+      meeting_id: meetingId,
+      template_url: DEFAULT_F2F_TEMPLATE_URL,
+      button_label: DEFAULT_F2F_BUTTON_LABEL
+    }, { onConflict: "meeting_id", ignoreDuplicates: true });
+    if (error) {
+      console.error("Error preparing template link for section meeting:", error.message);
+      return false;
+    }
+  }
   const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (patch.title !== undefined) row.title = patch.title.trim();
   if (patch.status !== undefined) row.status = patch.status;
   if (patch.meetingDate !== undefined) row.meeting_date = patch.meetingDate || null;
   if (patch.details !== undefined) row.details = patch.details || null;
+  if (patch.kind !== undefined) row.kind = patch.kind;
 
   const { error } = await supabase.from("sec_meets").update(row).eq("id", meetingId);
   if (error) {

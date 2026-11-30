@@ -19,6 +19,7 @@ import {
   DEFAULT_F2F_BUTTON_LABEL,
   SecMeet,
   SecMeetItem,
+  SecMeetKind,
   SecMeetProgress,
   SecMeetStatus,
   TeamMember,
@@ -65,10 +66,21 @@ interface SecMeetsProps {
 }
 
 const STATUSES: SecMeetStatus[] = ["Not Started", "In Progress", "Completed"];
+const MEETING_KIND_OPTIONS: { value: SecMeetKind; label: string }[] = [
+  { value: "f2f", label: "F2F" },
+  { value: "asynchronous", label: "Asynchronous" },
+  { value: "hybrid", label: "Hybrid" },
+  { value: "online", label: "Online" }
+];
+const MEETING_KIND_LABELS: Record<SecMeetKind, string> = {
+  f2f: "F2F",
+  asynchronous: "Asynchronous",
+  hybrid: "Hybrid",
+  online: "Online"
+};
 
-/** What the Layout Editor may change about a meeting once it exists. Its type
-    and its sequence number are fixed when it is created. */
-type MeetingPatch = Partial<Pick<SecMeet, "title" | "status" | "meetingDate" | "details">>;
+/** Mutable meeting metadata; the sequence number is fixed when created. */
+type MeetingPatch = Partial<Pick<SecMeet, "title" | "status" | "meetingDate" | "details" | "kind">>;
 
 const primaryButton =
   "inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-brand-maroon hover:bg-brand-maroon-dark text-white text-[10px] sm:text-[11px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
@@ -197,8 +209,8 @@ export default function SecMeets({
                 <span className="block mt-0.5 text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">{formatSecMeetTabDate(entry.meetingDate)}</span>
               )}
               <span className="mt-1 flex items-center gap-1.5">
-                <Pill className={entry.kind === "f2f" ? toneSync : toneAsync}>
-                  {entry.kind === "f2f" ? "F2F" : "Async"}
+                <Pill className={entry.kind === "asynchronous" ? toneAsync : toneSync}>
+                  {MEETING_KIND_LABELS[entry.kind]}
                 </Pill>
                 <Pill className={statusTone(entry.status)}>{entry.status}</Pill>
               </span>
@@ -222,8 +234,16 @@ export default function SecMeets({
             {isEditor ? "Create the first meeting tab to start recording section meetings." : "No section meeting has been created yet."}
           </p>
         ) : (
-          meeting.kind === "f2f" ? (
-            <F2FTemplateCard meeting={meeting} isEditor={isEditor} isLead={isLead} busy={busy} write={write} onDelete={onDeleteMeeting} />
+          meeting.kind !== "asynchronous" ? (
+            <F2FTemplateCard
+              meeting={meeting}
+              isEditor={isEditor}
+              isLead={isLead}
+              busy={busy}
+              write={write}
+              onDelete={onDeleteMeeting}
+              onSaveDetails={(patch: MeetingPatch) => updateSecMeet(meeting.id, patch)}
+            />
           ) : (
             <>
               <MeetingInfo
@@ -294,7 +314,7 @@ function NewMeetingButton({ meetings, onCreated, onError }: { meetings: SecMeet[
 
 function NewMeetingForm({ nextSeq, onCreated, onError }: { nextSeq: number; onCreated: () => void; onError: (message: string) => void }) {
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<"f2f" | "asynchronous">("f2f");
+  const [kind, setKind] = useState<SecMeetKind>("f2f");
   const [meetingDate, setMeetingDate] = useState(todayIso());
   const [details, setDetails] = useState("");
   const [saving, setSaving] = useState(false);
@@ -321,19 +341,19 @@ function NewMeetingForm({ nextSeq, onCreated, onError }: { nextSeq: number; onCr
         <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={`${ordinalOf(nextSeq)} Section Meeting`} />
       </label>
       <div className="space-y-1">
-        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting type</span>
-        <div className="flex gap-1.5">
-          {(["f2f", "asynchronous"] as const).map((option) => (
+        <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting modality</span>
+        <div className="flex flex-wrap gap-1.5">
+          {MEETING_KIND_OPTIONS.map(({ value, label }) => (
             <button
-              key={option}
-              onClick={() => setKind(option)}
+              key={value}
+              onClick={() => setKind(value)}
               className={`flex-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
-                kind === option
+                kind === value
                   ? "border-brand-maroon bg-brand-maroon/10 text-brand-maroon dark:text-brand-maroon-light"
                   : "border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300"
               }`}
             >
-              {option === "f2f" ? "F2F" : "Asynchronous"}
+              {label}
             </button>
           ))}
         </div>
@@ -375,6 +395,7 @@ function MeetingInfo({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(meeting.title);
+  const [kind, setKind] = useState<SecMeetKind>(meeting.kind);
   const [status, setStatus] = useState<SecMeetStatus>(meeting.status);
   const [meetingDate, setMeetingDate] = useState(meeting.meetingDate);
   const [details, setDetails] = useState(meeting.details);
@@ -383,10 +404,11 @@ function MeetingInfo({
   useEffect(() => {
     setEditing(false);
     setTitle(meeting.title);
+    setKind(meeting.kind);
     setStatus(meeting.status);
     setMeetingDate(meeting.meetingDate);
     setDetails(meeting.details);
-  }, [meeting.id, meeting.title, meeting.status, meeting.meetingDate, meeting.details]);
+  }, [meeting.id, meeting.title, meeting.kind, meeting.status, meeting.meetingDate, meeting.details]);
 
   const exportPdf = async () => {
     setExporting(true);
@@ -408,8 +430,8 @@ function MeetingInfo({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-black text-neutral-900 dark:text-neutral-100">{meeting.title}</h3>
-            <Pill className={meeting.kind === "f2f" ? toneSync : toneAsync}>
-              {meeting.kind === "f2f" ? "F2F" : "Asynchronous"}
+            <Pill className={meeting.kind === "asynchronous" ? toneAsync : toneSync}>
+              {MEETING_KIND_LABELS[meeting.kind]}
             </Pill>
             <Pill className={statusTone(meeting.status)}>{meeting.status}</Pill>
           </div>
@@ -428,7 +450,7 @@ function MeetingInfo({
               <Download className="w-3.5 h-3.5" /> {exporting ? "Preparing…" : "Export as PDF"}
             </button>
           )}
-          {isEditor && !editing && (
+          {isLead && !editing && (
             <button onClick={() => setEditing(true)} className={ghostButton} title="Edit this meeting">
               <Pencil className="w-3.5 h-3.5" /> Edit
             </button>
@@ -448,23 +470,41 @@ function MeetingInfo({
             <input className={inputClass} value={title} onChange={(event) => setTitle(event.target.value)} />
           </label>
           <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Status</span>
-            <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value as SecMeetStatus)}>
-              {STATUSES.map((option) => <option key={option} value={option}>{option}</option>)}
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting modality</span>
+            <select className={inputClass} value={kind} onChange={(event) => setKind(event.target.value as SecMeetKind)}>
+              {MEETING_KIND_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
+          {isEditor && (
+            <label className="block space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Status</span>
+              <select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value as SecMeetStatus)}>
+                {STATUSES.map((option) => <option key={option} value={option}>{option}</option>)}
+              </select>
+            </label>
+          )}
           <label className="block space-y-1">
             <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting date</span>
             <input type="date" className={inputClass} value={meetingDate} onChange={(event) => setMeetingDate(event.target.value)} />
           </label>
-          <label className="block space-y-1 sm:col-span-2">
-            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Details</span>
-            <textarea rows={2} className={inputClass} value={details} onChange={(event) => setDetails(event.target.value)} />
-          </label>
+          {isEditor && (
+            <label className="block space-y-1 sm:col-span-2">
+              <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Details</span>
+              <textarea rows={2} className={inputClass} value={details} onChange={(event) => setDetails(event.target.value)} />
+            </label>
+          )}
           <div className="sm:col-span-2 flex justify-end gap-1.5">
             <button onClick={() => setEditing(false)} className={ghostButton}><X className="w-3.5 h-3.5" /> Cancel</button>
             <button
-              onClick={async () => { await onSave({ title, status, meetingDate, details }); setEditing(false); }}
+              onClick={async () => {
+                const patch: MeetingPatch = { title, kind, meetingDate };
+                if (isEditor) {
+                  patch.status = status;
+                  patch.details = details;
+                }
+                await onSave(patch);
+                setEditing(false);
+              }}
               disabled={busy || !title.trim()}
               className={primaryButton}
             >
@@ -491,7 +531,7 @@ function safeExternalUrl(value: string): string {
 }
 
 function F2FTemplateCard({
-  meeting, isEditor, isLead, busy, write, onDelete
+  meeting, isEditor, isLead, busy, write, onDelete, onSaveDetails
 }: {
   meeting: SecMeet;
   isEditor: boolean;
@@ -499,23 +539,67 @@ function F2FTemplateCard({
   busy: boolean;
   write: Write;
   onDelete: () => Promise<void>;
+  onSaveDetails: (patch: MeetingPatch) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
+  const [editingMeeting, setEditingMeeting] = useState(false);
   const [draft, setDraft] = useState(meeting.f2fTemplateUrl);
   const [draftLabel, setDraftLabel] = useState(meeting.f2fButtonLabel);
+  const [draftTitle, setDraftTitle] = useState(meeting.title);
+  const [draftKind, setDraftKind] = useState<SecMeetKind>(meeting.kind);
+  const [draftMeetingDate, setDraftMeetingDate] = useState(meeting.meetingDate);
   const templateUrl = safeExternalUrl(meeting.f2fTemplateUrl);
   const draftUrl = safeExternalUrl(draft);
   const buttonLabel = meeting.f2fButtonLabel.trim() || DEFAULT_F2F_BUTTON_LABEL;
 
   useEffect(() => {
     setEditing(false);
+    setEditingMeeting(false);
     setDraft(meeting.f2fTemplateUrl);
     setDraftLabel(meeting.f2fButtonLabel);
-  }, [meeting.id, meeting.f2fTemplateUrl, meeting.f2fButtonLabel]);
+    setDraftTitle(meeting.title);
+    setDraftKind(meeting.kind);
+    setDraftMeetingDate(meeting.meetingDate);
+  }, [meeting.id, meeting.f2fTemplateUrl, meeting.f2fButtonLabel, meeting.title, meeting.kind, meeting.meetingDate]);
 
   return (
     <div className="space-y-2">
-      {editing ? (
+      <div className="flex flex-nowrap items-center gap-2 overflow-x-auto">
+        {templateUrl ? (
+          <a
+            href={templateUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={primaryButton}
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> {buttonLabel}
+          </a>
+        ) : (
+          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable.</span>
+        )}
+        {isLead && (
+          <button onClick={() => setEditing((current) => !current)} disabled={busy} className={ghostButton}>
+            <Pencil className="w-3.5 h-3.5" /> Edit button
+          </button>
+        )}
+        {isLead && (
+          <button onClick={() => setEditingMeeting((current) => !current)} disabled={busy} className={ghostButton}>
+            <Pencil className="w-3.5 h-3.5" /> Edit meeting
+          </button>
+        )}
+        {isEditor && (
+          <button
+            onClick={onDelete}
+            disabled={busy}
+            className={ghostButton}
+            title="Remove this meeting"
+            aria-label="Remove this meeting"
+          >
+            <Trash2 className="w-3.5 h-3.5" /> Delete meeting
+          </button>
+        )}
+      </div>
+      {editing && (
         <div className="space-y-2">
           <label className="block space-y-1">
             <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Google Docs template URL</span>
@@ -559,42 +643,49 @@ function F2FTemplateCard({
             </button>
           </div>
         </div>
-      ) : templateUrl ? (
-        <div className="flex items-center gap-2">
-          <a
-            href={templateUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={primaryButton}
-          >
-            <ExternalLink className="w-3.5 h-3.5" /> {buttonLabel}
-          </a>
-          {isLead && (
-            <button onClick={() => setEditing(true)} className={ghostButton}>
-              <Pencil className="w-3.5 h-3.5" /> Edit button
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable.</p>
-          {isLead && (
-            <button onClick={() => setEditing(true)} className={ghostButton}>
-              <Pencil className="w-3.5 h-3.5" /> Edit button
-            </button>
-          )}
-        </div>
       )}
-      {isEditor && (
-        <button
-          onClick={onDelete}
-          disabled={busy}
-          className={ghostButton}
-          title="Remove this meeting"
-          aria-label="Remove this meeting"
-        >
-          <Trash2 className="w-3.5 h-3.5" /> Delete meeting
-        </button>
+      {editingMeeting && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Title</span>
+            <input className={inputClass} value={draftTitle} disabled={busy} onChange={(event) => setDraftTitle(event.target.value)} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting date</span>
+            <input type="date" className={inputClass} value={draftMeetingDate} disabled={busy} onChange={(event) => setDraftMeetingDate(event.target.value)} />
+          </label>
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting modality</span>
+            <select className={inputClass} value={draftKind} disabled={busy} onChange={(event) => setDraftKind(event.target.value as SecMeetKind)}>
+              {MEETING_KIND_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <div className="sm:col-span-3 flex justify-end gap-1.5">
+            <button
+              onClick={() => {
+                setDraftTitle(meeting.title);
+                setDraftKind(meeting.kind);
+                setDraftMeetingDate(meeting.meetingDate);
+                setEditingMeeting(false);
+              }}
+              disabled={busy}
+              className={ghostButton}
+            >
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
+            <button
+              onClick={write(async () => {
+                const ok = await onSaveDetails({ title: draftTitle, kind: draftKind, meetingDate: draftMeetingDate });
+                if (ok) setEditingMeeting(false);
+                return ok;
+              })}
+              disabled={busy || !draftTitle.trim()}
+              className={primaryButton}
+            >
+              <Check className="w-3.5 h-3.5" /> Save details
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

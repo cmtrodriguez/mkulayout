@@ -249,7 +249,7 @@ export type AssessmentQuestionKey = (typeof ASSESSMENT_QUESTIONS)[number]["key"]
 /* SecMeets — Section Meetings                                               */
 /* ------------------------------------------------------------------------ */
 
-export type SecMeetKind = "f2f" | "asynchronous";
+export type SecMeetKind = "f2f" | "asynchronous" | "hybrid" | "online";
 export type SecMeetStatus = "Not Started" | "In Progress" | "Completed";
 export const DEFAULT_F2F_TEMPLATE_URL =
   "https://docs.google.com/document/d/1jIxbYSnxb_SHBpAf6zxohQIiklMaHESkhSttNMzlJgQ/edit?usp=sharing";
