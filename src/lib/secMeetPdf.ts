@@ -159,8 +159,9 @@ export async function exportSecMeetPdf(input: {
   roster: SecMeetRosterEntry[];
   progress: SecMeetProgress[];
   viewerIsLead: boolean;
+  viewerEmail: string;
 }): Promise<void> {
-  const { meeting, roster, progress, viewerIsLead } = input;
+  const { meeting, roster, progress, viewerIsLead, viewerEmail } = input;
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   let y = TOP + 25;
 
@@ -412,10 +413,6 @@ export async function exportSecMeetPdf(input: {
   writeHeading(`${romanOf(1)}.`, "DISPO CHECK");
   spacer(6);
 
-  const dispoItem = meeting.tasks.find((task) => task.itemKind === "dispo");
-  const responseOf = (email: string) =>
-    dispoItem ? progress.find((row) => row.itemId === dispoItem.id && row.memberEmail === email)?.dispo ?? null : null;
-
   breakFor(80);
   autoTable(doc, {
     startY: y,
@@ -423,10 +420,7 @@ export async function exportSecMeetPdf(input: {
     body: roster.map((entry) => {
       // A member's own answers stay private: only the Editor and Deputy export
       // them, and everyone else gets the blank form the template ships with.
-      const syncEntry = meeting.kind === "synchronous" ? meeting.syncDispo[entry.email] : null;
-      const responses = viewerIsLead
-        ? meeting.kind === "synchronous" ? syncEntry : responseOf(entry.email)
-        : null;
+      const responses = viewerIsLead ? meeting.dispoCheck[entry.email] : null;
       const absent = meeting.attendance[entry.email] === "A";
       return [
         entry.surname,
@@ -479,6 +473,27 @@ export async function exportSecMeetPdf(input: {
       writeMarked(marker, block.runs, MINUTE_MARK, MINUTE_TEXT, block.align);
     });
   });
+  if (meeting.kind === "asynchronous") {
+    const visibleRoster = viewerIsLead
+      ? roster
+      : roster.filter((entry) => entry.email === viewerEmail);
+    meeting.tasks.forEach((task) => {
+      writeHeading(`${LETTERS[letter++ % LETTERS.length]}.`, task.title);
+      visibleRoster.forEach((entry) => {
+        const memberProgress = progress.find(
+          (row) => row.itemId === task.id && row.memberEmail === entry.email
+        );
+        const status = memberProgress?.done ? "Completed" : "Not completed";
+        writeMarked(
+          "",
+          [{ text: `${entry.officialName}: ${status}`, bold: false, italic: false, underline: false }],
+          MINUTE_MARK,
+          MINUTE_TEXT,
+          "left",
+        );
+      });
+    });
+  }
   parseMinutes(meeting.minutes).forEach((block) => {
     if (block.runs.length === 0) {
       spacer(8);

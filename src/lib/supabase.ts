@@ -25,6 +25,7 @@ import {
   SecMeetProgress,
   AttendanceStatus,
   DispoResponses,
+  DEFAULT_F2F_TEMPLATE_URL,
   DISPO_CATEGORIES,
   emptyDispo
 } from "../types";
@@ -1027,6 +1028,9 @@ export function subscribeToLayoutRealtime(handlers: RealtimeHandlers): () => voi
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "sec_meet_sync_dispo" }, () => {
       handlers.onSecMeetsChange?.();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "sec_meet_f2f_templates" }, () => {
+      handlers.onSecMeetsChange?.();
     });
 
   channel.subscribe((status) => {
@@ -1257,12 +1261,13 @@ function secMeetStatusFromDb(raw: unknown): SecMeetStatus {
  */
 export async function fetchSecMeets(): Promise<SecMeet[]> {
   if (!supabase) return [];
-  const [meetsRes, itemsRes, attendanceRes, minutesRes, syncDispoRes] = await Promise.all([
+  const [meetsRes, itemsRes, attendanceRes, minutesRes, syncDispoRes, f2fTemplatesRes] = await Promise.all([
     supabase.from("sec_meets").select("*").order("seq", { ascending: true }),
     supabase.from("sec_meet_items").select("*"),
     supabase.from("sec_meet_attendance").select("*"),
     supabase.from("sec_meet_minutes").select("*"),
-    supabase.from("sec_meet_sync_dispo").select("*")
+    supabase.from("sec_meet_sync_dispo").select("*"),
+    supabase.from("sec_meet_f2f_templates").select("*")
   ]);
 
   if (meetsRes.error) {
@@ -1270,7 +1275,10 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
     return [];
   }
   if (syncDispoRes.error) {
-    console.warn("Synchronous Dispo Check fetch failed:", syncDispoRes.error.message);
+    console.warn("Meeting Dispo Check fetch failed:", syncDispoRes.error.message);
+  }
+  if (f2fTemplatesRes.error) {
+    console.warn("F2F template links fetch failed:", f2fTemplatesRes.error.message);
   }
 
   const items = (itemsRes.data || []).map(secMeetItemFromDb);
@@ -1284,13 +1292,16 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
     current[normalizeEmail(row.member_email).toLowerCase()] = row.status as AttendanceStatus;
     attendanceByMeeting.set(meetingId, current);
   });
-  const syncDispoByMeeting = new Map<string, Record<string, DispoResponses>>();
+  const dispoByMeeting = new Map<string, Record<string, DispoResponses>>();
   (syncDispoRes.data || []).forEach((row: any) => {
     const meetingId = String(row.meeting_id);
-    const current = syncDispoByMeeting.get(meetingId) || {};
+    const current = dispoByMeeting.get(meetingId) || {};
     current[normalizeEmail(row.member_email).toLowerCase()] = dispoFromDb(row.dispo) || emptyDispo();
-    syncDispoByMeeting.set(meetingId, current);
+    dispoByMeeting.set(meetingId, current);
   });
+  const f2fTemplateByMeeting = new Map(
+    (f2fTemplatesRes.data || []).map((row: any) => [String(row.meeting_id), String(row.template_url ?? "")])
+  );
 
   return (meetsRes.data || []).map((row: any) => {
     const meetingId = String(row.id);
@@ -1300,7 +1311,8 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
       id: meetingId,
       seq: Number(row.seq) || 0,
       title: String(row.title ?? ""),
-      kind: row.kind === "asynchronous" ? "asynchronous" : "synchronous",
+      kind: row.kind === "asynchronous" ? "asynchronous" : "f2f",
+      f2fTemplateUrl: f2fTemplateByMeeting.get(meetingId) || "",
       status: secMeetStatusFromDb(row.status),
       meetingDate: String(row.meeting_date ?? ""),
       details: String(row.details ?? ""),
@@ -1311,7 +1323,7 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
         ? Object.fromEntries(Object.entries(minutesRow.agenda_sections).map(([id, value]) => [id, String(value ?? "")]))
         : {},
       minutesUpdatedBy: String(minutesRow?.updated_by ?? ""),
-      syncDispo: syncDispoByMeeting.get(meetingId) || {},
+      dispoCheck: dispoByMeeting.get(meetingId) || {},
       attendance: attendanceByMeeting.get(meetingId) || {}
     } as SecMeet;
   });
@@ -1375,6 +1387,20 @@ export async function createSecMeet(input: {
     console.error("Error creating section meeting:", error.message);
     return null;
   }
+  if (input.kind === "f2f") {
+    const { error: linkError } = await supabase.from("sec_meet_f2f_templates").insert({
+      meeting_id: data.id,
+      template_url: DEFAULT_F2F_TEMPLATE_URL
+    });
+    if (linkError) {
+      console.error("Error creating F2F template link:", linkError.message);
+      const { error: cleanupError } = await supabase.from("sec_meets").delete().eq("id", data.id);
+      if (cleanupError) {
+        console.error("Error removing section meeting after template link failure:", cleanupError.message);
+      }
+      return null;
+    }
+  }
   const meets = await fetchSecMeets();
   return meets.find((meet) => meet.id === String(data.id)) || null;
 }
@@ -1393,6 +1419,21 @@ export async function updateSecMeet(
   const { error } = await supabase.from("sec_meets").update(row).eq("id", meetingId);
   if (error) {
     console.error("Error updating section meeting:", error.message);
+    return false;
+  }
+  return true;
+}
+
+/** Updates only the F2F template URL; leads cannot use this to edit meeting metadata. */
+export async function saveSecMeetF2FTemplate(meetingId: string, templateUrl: string): Promise<boolean> {
+  if (!supabase || !templateUrl.trim()) return false;
+  const { error } = await supabase.from("sec_meet_f2f_templates").upsert({
+    meeting_id: meetingId,
+    template_url: templateUrl.trim(),
+    updated_at: new Date().toISOString()
+  }, { onConflict: "meeting_id" });
+  if (error) {
+    console.error("Error saving F2F template link:", error.message);
     return false;
   }
   return true;
@@ -1524,8 +1565,8 @@ export async function saveSecMeetMinutes(
   return true;
 }
 
-/** Saves the lead-entered synchronous Dispo Check row for one member. */
-export async function saveSecMeetSyncDispo(
+/** Saves the lead-entered Dispo Check row for one member. */
+export async function saveSecMeetDispo(
   meetingId: string,
   memberEmail: string,
   responses: DispoResponses
@@ -1538,7 +1579,7 @@ export async function saveSecMeetSyncDispo(
     updated_at: new Date().toISOString()
   }, { onConflict: "meeting_id,member_email" });
   if (error) {
-    console.error("Error saving synchronous Dispo Check:", error.message);
+    console.error("Error saving Dispo Check:", error.message);
     return false;
   }
   return true;

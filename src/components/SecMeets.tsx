@@ -1,30 +1,20 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import DOMPurify from "dompurify";
+import { useEffect, useMemo, useState } from "react";
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
   ArrowDown,
   ArrowUp,
-  Bold,
   CalendarCheck,
   Check,
-  ClipboardList,
   Download,
+  ExternalLink,
   FileText,
-  Italic,
-  List,
   ListChecks,
-  ListOrdered,
   Pencil,
   Plus,
   Trash2,
-  Underline,
   Users,
   X,
 } from "lucide-react";
 import {
-  ATTENDANCE_STATES,
   DISPO_CATEGORIES,
   DispoResponses,
   SecMeet,
@@ -44,9 +34,9 @@ import {
   deleteSecMeet,
   deleteSecMeetItem,
   reorderSecMeetItems,
-  saveSecMeetMinutes,
+  saveSecMeetF2FTemplate,
   saveSecMeetProgress,
-  saveSecMeetSyncDispo,
+  saveSecMeetDispo,
   setSecMeetAttendance,
   updateSecMeet,
   updateSecMeetItem,
@@ -98,36 +88,6 @@ function statusTone(status: SecMeetStatus): string {
   if (status === "In Progress") return tonePartial;
   return toneIdle;
 }
-
-/** Minutes are stored as a small slice of HTML so the formatting a lead applies
-    survives the save and the PDF export. Everything else a paste could carry is
-    stripped on the way in. */
-const MINUTES_TAGS = ["p", "br", "b", "strong", "i", "em", "u", "ul", "ol", "li", "div"];
-
-function sanitizeMinutes(html: string): string {
-  return DOMPurify.sanitize(html, { ALLOWED_TAGS: MINUTES_TAGS, ALLOWED_ATTR: ["style"] });
-}
-
-/** Minutes written before the editor existed are plain text; keep their line
-    breaks by turning them into breaks instead of letting HTML collapse them. */
-function toEditorHtml(minutes: string): string {
-  if (/<[a-z]/i.test(minutes)) return sanitizeMinutes(minutes);
-  const escaped = minutes.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return escaped.split(/\r?\n/).map((line) => (line ? line : "<br>")).join("");
-}
-
-const MINUTES_PROSE = "[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5";
-
-const MINUTES_TOOLS: { command: string; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { command: "bold", label: "Bold", icon: Bold },
-  { command: "italic", label: "Italic", icon: Italic },
-  { command: "underline", label: "Underline", icon: Underline },
-  { command: "insertUnorderedList", label: "Bulleted list", icon: List },
-  { command: "insertOrderedList", label: "Numbered list", icon: ListOrdered },
-  { command: "justifyLeft", label: "Align left", icon: AlignLeft },
-  { command: "justifyCenter", label: "Align centre", icon: AlignCenter },
-  { command: "justifyRight", label: "Align right", icon: AlignRight },
-];
 
 function Pill({ children, className = "", title }: { children: React.ReactNode; className?: string; title?: string }) {
   return (
@@ -233,8 +193,8 @@ export default function SecMeets({
                 <span className="block mt-0.5 text-[10px] font-semibold text-neutral-500 dark:text-neutral-400">{formatSecMeetTabDate(entry.meetingDate)}</span>
               )}
               <span className="mt-1 flex items-center gap-1.5">
-                <Pill className={entry.kind === "synchronous" ? toneSync : toneAsync}>
-                  {entry.kind === "synchronous" ? "Sync" : "Async"}
+                <Pill className={entry.kind === "f2f" ? toneSync : toneAsync}>
+                  {entry.kind === "f2f" ? "F2F" : "Async"}
                 </Pill>
                 <Pill className={statusTone(entry.status)}>{entry.status}</Pill>
               </span>
@@ -258,28 +218,28 @@ export default function SecMeets({
             {isEditor ? "Create the first meeting tab to start recording section meetings." : "No section meeting has been created yet."}
           </p>
         ) : (
-          <>
-            <MeetingInfo
-              meeting={meeting}
-              roster={roster}
-              progress={progress}
-              isEditor={isEditor}
-              isLead={isLead}
-              busy={busy}
-              onSave={write((patch: MeetingPatch) => updateSecMeet(meeting.id, patch))}
-              onDelete={write(async () => {
-                if (!window.confirm(`Remove '${meeting.title}'? Its agenda, attendance, minutes and member progress go with it.`)) return true;
-                return deleteSecMeet(meeting.id);
-              })}
-              onError={setError}
-            />
-
-            {meeting.kind === "synchronous" ? (
-              <SynchronousMeeting meeting={meeting} roster={roster} isEditor={isEditor} isLead={isLead} busy={busy} myName={currentUserName} write={write} />
-            ) : (
+          meeting.kind === "f2f" ? (
+            <F2FTemplateCard meeting={meeting} isLead={isLead} busy={busy} write={write} />
+          ) : (
+            <>
+              <MeetingInfo
+                meeting={meeting}
+                roster={roster}
+                progress={progress}
+                viewerEmail={myEmail}
+                isEditor={isEditor}
+                isLead={isLead}
+                busy={busy}
+                onSave={write((patch: MeetingPatch) => updateSecMeet(meeting.id, patch))}
+                onDelete={write(async () => {
+                  if (!window.confirm(`Remove '${meeting.title}'? Its meeting data, template link and member progress go with it.`)) return true;
+                  return deleteSecMeet(meeting.id);
+                })}
+                onError={setError}
+              />
               <AsynchronousMeeting meeting={meeting} roster={roster} progress={progress} isEditor={isEditor} isLead={isLead} busy={busy} myEmail={myEmail} write={write} />
-            )}
-          </>
+            </>
+          )
         )}
       </div>
     </section>
@@ -333,7 +293,7 @@ function NewMeetingButton({ meetings, onCreated, onError }: { meetings: SecMeet[
 
 function NewMeetingForm({ nextSeq, onCreated, onError }: { nextSeq: number; onCreated: () => void; onError: (message: string) => void }) {
   const [title, setTitle] = useState("");
-  const [kind, setKind] = useState<"synchronous" | "asynchronous">("synchronous");
+  const [kind, setKind] = useState<"f2f" | "asynchronous">("f2f");
   const [meetingDate, setMeetingDate] = useState(todayIso());
   const [details, setDetails] = useState("");
   const [saving, setSaving] = useState(false);
@@ -362,17 +322,17 @@ function NewMeetingForm({ nextSeq, onCreated, onError }: { nextSeq: number; onCr
       <div className="space-y-1">
         <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Meeting type</span>
         <div className="flex gap-1.5">
-          {(["synchronous", "asynchronous"] as const).map((option) => (
+          {(["f2f", "asynchronous"] as const).map((option) => (
             <button
               key={option}
               onClick={() => setKind(option)}
-              className={`flex-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold capitalize cursor-pointer ${
+              className={`flex-1 px-2 py-1.5 rounded-lg border text-[10px] font-bold cursor-pointer ${
                 kind === option
                   ? "border-brand-maroon bg-brand-maroon/10 text-brand-maroon dark:text-brand-maroon-light"
                   : "border-neutral-200 dark:border-neutral-700 text-neutral-600 dark:text-neutral-300"
               }`}
             >
-              {option}
+              {option === "f2f" ? "F2F" : "Asynchronous"}
             </button>
           ))}
         </div>
@@ -399,11 +359,12 @@ function NewMeetingForm({ nextSeq, onCreated, onError }: { nextSeq: number; onCr
 /* -------------------------------------------------------------------------- */
 
 function MeetingInfo({
-  meeting, roster, progress, isEditor, isLead, busy, onSave, onDelete, onError
+  meeting, roster, progress, viewerEmail, isEditor, isLead, busy, onSave, onDelete, onError
 }: {
   meeting: SecMeet;
   roster: SecMeetRosterEntry[];
   progress: SecMeetProgress[];
+  viewerEmail: string;
   isEditor: boolean;
   isLead: boolean;
   busy: boolean;
@@ -432,7 +393,7 @@ function MeetingInfo({
       // jsPDF is pulled in only when a member exports, the way the release
       // tracker pulls in ExcelJS, so it stays out of the main bundle.
       const { exportSecMeetPdf } = await import("../lib/secMeetPdf");
-      await exportSecMeetPdf({ meeting, roster, progress, viewerIsLead: isLead });
+      await exportSecMeetPdf({ meeting, roster, progress, viewerIsLead: isLead, viewerEmail });
     } catch (err) {
       onError(err instanceof Error ? err.message : "The PDF could not be built.");
     } finally {
@@ -446,8 +407,8 @@ function MeetingInfo({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-sm font-black text-neutral-900 dark:text-neutral-100">{meeting.title}</h3>
-            <Pill className={meeting.kind === "synchronous" ? toneSync : toneAsync}>
-              {meeting.kind === "synchronous" ? "Synchronous" : "Asynchronous"}
+            <Pill className={meeting.kind === "f2f" ? toneSync : toneAsync}>
+              {meeting.kind === "f2f" ? "F2F" : "Asynchronous"}
             </Pill>
             <Pill className={statusTone(meeting.status)}>{meeting.status}</Pill>
           </div>
@@ -461,7 +422,7 @@ function MeetingInfo({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          {meeting.kind === "synchronous" && (
+          {meeting.kind === "asynchronous" && (
             <button onClick={exportPdf} disabled={exporting} className={primaryButton} title="Export these minutes as a PDF">
               <Download className="w-3.5 h-3.5" /> {exporting ? "Preparing…" : "Export as PDF"}
             </button>
@@ -516,109 +477,89 @@ function MeetingInfo({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Synchronous meeting                                                        */
+/* F2F template link                                                          */
 /* -------------------------------------------------------------------------- */
 
-function SynchronousMeeting({
-  meeting, roster, isEditor, isLead, busy, myName, write
-}: {
-  meeting: SecMeet;
-  roster: SecMeetRosterEntry[];
-  isEditor: boolean;
-  isLead: boolean;
-  busy: boolean;
-  myName: string;
-  write: Write;
-}) {
-  return (
-    <>
-      <AttendanceCard meeting={meeting} roster={roster} isLead={isLead} busy={busy} write={write} />
-      <ItemListCard
-        title="Agenda"
-        note={isEditor ? "Only the Layout Editor adds, renames and removes agenda points." : "Set by the Layout Editor."}
-        icon={ClipboardList}
-        items={meeting.agenda}
-        canEdit={isEditor}
-        busy={busy}
-        placeholder="An agenda point"
-        emptyText="No agenda points yet."
-        onAdd={write((title: string) =>
-          addSecMeetItem({ meetingId: meeting.id, kind: "agenda", title }))}
-        onRename={write((id: string, title: string) => updateSecMeetItem(id, title))}
-        onDelete={write((id: string) => deleteSecMeetItem(id))}
-        onReorder={write((ids: string[]) => reorderSecMeetItems(ids))}
-      />
-      <SyncDispoCard meeting={meeting} roster={roster} isLead={isLead} busy={busy} write={write} />
-      <MinutesCard meeting={meeting} isLead={isLead} busy={busy} myName={myName} write={write} />
-    </>
-  );
+function safeExternalUrl(value: string): string {
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : "";
+  } catch {
+    return "";
+  }
 }
 
-function AttendanceCard({
-  meeting, roster, isLead, busy, write
+function F2FTemplateCard({
+  meeting, isLead, busy, write
 }: {
   meeting: SecMeet;
-  roster: SecMeetRosterEntry[];
   isLead: boolean;
   busy: boolean;
   write: Write;
 }) {
-  const tally = ATTENDANCE_STATES.map((state) => ({
-    ...state,
-    count: roster.filter((entry) => meeting.attendance[entry.email] === state.value).length
-  }));
-  const unmarked = roster.filter((entry) => !meeting.attendance[entry.email]).length;
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(meeting.f2fTemplateUrl);
+  const templateUrl = safeExternalUrl(meeting.f2fTemplateUrl);
+  const draftUrl = safeExternalUrl(draft);
+
+  useEffect(() => {
+    setEditing(false);
+    setDraft(meeting.f2fTemplateUrl);
+  }, [meeting.id, meeting.f2fTemplateUrl]);
 
   return (
     <Card
-      icon={Users}
-      title="Attendance"
-      note={isLead ? "Mark each member P, L, E or A. Click a marked letter again to clear it." : "Marked by the Layout Editor and Deputy."}
-      action={
-        <div className="hidden sm:flex items-center gap-1">
-          {tally.map((entry) => (
-            <Pill key={entry.value} className={`${toneIdle} normal-case`} title={`${entry.meaning}: ${entry.count}`}>
-              {entry.value} {entry.count}
-            </Pill>
-          ))}
-          {unmarked > 0 && <Pill className={`${toneIdle} normal-case text-neutral-400`}>unmarked {unmarked}</Pill>}
-        </div>
-      }
+      icon={FileText}
+      title="F2F Minutes template"
+      note="Available to all layout members."
+      action={isLead && !editing ? (
+        <button onClick={() => setEditing(true)} className={ghostButton}>
+          <Pencil className="w-3.5 h-3.5" /> Edit link
+        </button>
+      ) : undefined}
     >
-      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-        {roster.map((entry) => {
-          const current = meeting.attendance[entry.email];
-          return (
-            <li key={entry.email} className="flex items-center justify-between gap-2 rounded-lg border border-neutral-200/70 dark:border-neutral-800 px-2.5 py-1.5">
-              <span className="min-w-0 text-[11px] font-bold text-neutral-900 dark:text-neutral-100 truncate">{entry.officialName}</span>
-              <span className="flex items-center gap-0.5 shrink-0">
-                {ATTENDANCE_STATES.map((state) => {
-                  const selected = current === state.value;
-                  return (
-                    <button
-                      key={state.value}
-                      disabled={!isLead || busy}
-                      onClick={write(() =>
-                        setSecMeetAttendance(meeting.id, entry.email, selected ? null : state.value))}
-                      title={state.meaning}
-                      aria-label={`${entry.displayName}: ${state.meaning}`}
-                      aria-pressed={selected}
-                      className={`w-6 h-6 rounded-md border text-[10px] font-black cursor-pointer disabled:cursor-not-allowed ${
-                        selected
-                          ? "border-brand-maroon bg-brand-maroon text-white"
-                          : "border-neutral-200 dark:border-neutral-700 text-neutral-400 dark:text-neutral-500 hover:border-brand-maroon/50"
-                      }`}
-                    >
-                      {state.value}
-                    </button>
-                  );
-                })}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {roster.length === 0 && <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No layout members are in the directory yet.</p>}
+      {editing ? (
+        <div className="space-y-2">
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Google Docs template URL</span>
+            <input
+              className={inputClass}
+              type="url"
+              value={draft}
+              disabled={busy}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="https://docs.google.com/document/..."
+            />
+          </label>
+          <div className="flex justify-end gap-1.5">
+            <button onClick={() => { setDraft(meeting.f2fTemplateUrl); setEditing(false); }} className={ghostButton}>
+              <X className="w-3.5 h-3.5" /> Cancel
+            </button>
+            <button
+              disabled={busy || !draftUrl}
+              onClick={write(async () => {
+                const ok = await saveSecMeetF2FTemplate(meeting.id, draftUrl);
+                if (ok) setEditing(false);
+                return ok;
+              })}
+              className={primaryButton}
+            >
+              <Check className="w-3.5 h-3.5" /> Save link
+            </button>
+          </div>
+        </div>
+      ) : templateUrl ? (
+        <a
+          href={templateUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={primaryButton}
+        >
+          <ExternalLink className="w-3.5 h-3.5" /> Open F2F minutes template
+        </a>
+      ) : (
+        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable. Ask a Layout Editor or Deputy to update it.</p>
+      )}
     </Card>
   );
 }
@@ -632,21 +573,21 @@ function SyncDispoCard({
   busy: boolean;
   write: Write;
 }) {
-  const [drafts, setDrafts] = useState(meeting.syncDispo);
+  const [drafts, setDrafts] = useState(meeting.dispoCheck);
 
   useEffect(() => {
-    setDrafts(meeting.syncDispo);
+    setDrafts(meeting.dispoCheck);
   }, [meeting.id]);
 
   const entryFor = (email: string) => drafts[email] || emptyDispo();
   const sameEntry = (email: string) => {
-    const current = meeting.syncDispo[email] || emptyDispo();
+    const current = meeting.dispoCheck[email] || emptyDispo();
     const draft = entryFor(email);
     return DISPO_CATEGORIES.every(({ key }) => current[key] === draft[key]);
   };
 
   return (
-    <Card icon={ListChecks} title="Dispo Check" note="Synchronous 4Ps responses recorded by the Layout Editor or Deputy.">
+    <Card icon={ListChecks} title="Dispo Check" note="4Ps responses recorded by the Layout Editor or Deputy.">
       {roster.length > 0 ? (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] border-collapse text-left">
@@ -704,7 +645,7 @@ function SyncDispoCard({
                       <td className="p-1.5 align-top">
                         <button
                           disabled={busy || sameEntry(member.email)}
-                          onClick={write(() => saveSecMeetSyncDispo(meeting.id, member.email, entry))}
+                          onClick={write(() => saveSecMeetDispo(meeting.id, member.email, entry))}
                           className={primaryButton}
                         >
                           <Check className="w-3.5 h-3.5" /> Save
@@ -850,152 +791,6 @@ function ItemListCard({
   );
 }
 
-function MinutesCard({
-  meeting, isLead, busy, myName, write
-}: {
-  meeting: SecMeet;
-  isLead: boolean;
-  busy: boolean;
-  myName: string;
-  write: Write;
-}) {
-  const [draft, setDraft] = useState(meeting.minutes);
-  const [agendaDraft, setAgendaDraft] = useState(meeting.agendaMinutes);
-  const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const editorRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => { setEditing(false); }, [meeting.id]);
-  // A realtime reload must not throw away what the lead is typing: the stored
-  // minutes only overwrite the draft while it is untouched.
-  useEffect(() => {
-    if (editing) return;
-    setDraft(meeting.minutes);
-    setAgendaDraft(meeting.agendaMinutes);
-    if (editorRef.current) editorRef.current.innerHTML = toEditorHtml(meeting.minutes);
-  }, [meeting.minutes, meeting.agendaMinutes, editing]);
-  useEffect(() => {
-    if (!saved) return;
-    const timer = window.setTimeout(() => setSaved(false), 2500);
-    return () => window.clearTimeout(timer);
-  }, [saved]);
-
-  const agendaSections = Object.fromEntries(
-    meeting.agenda.map((item) => [item.id, agendaDraft[item.id] || ""])
-  );
-  const changed = draft !== meeting.minutes
-    || meeting.agenda.some((item) => (agendaDraft[item.id] || "") !== (meeting.agendaMinutes[item.id] || ""));
-
-  const format = (command: string) => {
-    editorRef.current?.focus();
-    document.execCommand(command);
-    setDraft(editorRef.current?.innerHTML ?? "");
-    setEditing(true);
-  };
-
-  return (
-    <Card
-      icon={FileText}
-      title="Minutes"
-      note="Written by the Layout Editor and Deputy; everyone else reads."
-      action={
-        isLead ? (
-          <div className="flex items-center gap-1.5">
-            {saved && <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">Saved</span>}
-            <button
-              disabled={busy || !changed}
-              onClick={write(async () => {
-                const ok = await saveSecMeetMinutes(meeting.id, sanitizeMinutes(draft), myName, agendaSections);
-                if (ok) { setEditing(false); setSaved(true); }
-                return ok;
-              })}
-              className={primaryButton}
-            >
-              <Check className="w-3.5 h-3.5" /> Save minutes
-            </button>
-          </div>
-        ) : undefined
-      }
-    >
-      {isLead ? (
-        <>
-          {meeting.agenda.map((item, index) => (
-            <label key={item.id} className="block mt-2 space-y-1">
-              <span className="text-[11px] font-black text-neutral-800 dark:text-neutral-200">
-                {String.fromCharCode(65 + (index % 26))}. {item.title}
-              </span>
-              <textarea
-                rows={2}
-                className={`${inputClass} resize-y leading-relaxed`}
-                value={agendaDraft[item.id] || ""}
-                disabled={busy}
-                placeholder={`Minutes for ${item.title}`}
-                onChange={(event) => {
-                  setEditing(true);
-                  setAgendaDraft((current) => ({ ...current, [item.id]: event.target.value }));
-                }}
-              />
-            </label>
-          ))}
-          {meeting.agenda.length > 0 && (
-            <p className="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Additional minutes</p>
-          )}
-          <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 px-1 py-1">
-            {MINUTES_TOOLS.map((tool) => (
-              <button
-                key={tool.command}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => format(tool.command)}
-                disabled={busy}
-                className="p-1.5 rounded-md text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 cursor-pointer disabled:opacity-50"
-                title={tool.label}
-                aria-label={tool.label}
-              >
-                <tool.icon className="w-3.5 h-3.5" />
-              </button>
-            ))}
-          </div>
-          <div
-            ref={editorRef}
-            contentEditable={!busy}
-            suppressContentEditableWarning
-            onInput={(event) => { setEditing(true); setDraft(event.currentTarget.innerHTML); }}
-            className={`${inputClass} min-h-[180px] leading-relaxed text-left ${MINUTES_PROSE} empty:before:content-[attr(data-placeholder)] empty:before:text-neutral-400`}
-            data-placeholder="Write the minutes. Select text and use the bar above for bold, italics, bullets and alignment."
-          />
-        </>
-      ) : (
-        <>
-          {meeting.agenda.map((item, index) => (
-            <div key={item.id} className="mb-2">
-              <h4 className="text-[11px] font-black text-neutral-800 dark:text-neutral-200">
-                {String.fromCharCode(65 + (index % 26))}. {item.title}
-              </h4>
-              <p className="whitespace-pre-wrap text-[11px] sm:text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed">
-                {meeting.agendaMinutes[item.id] || ""}
-              </p>
-            </div>
-          ))}
-          {meeting.minutes ? (
-            <>
-              {meeting.agenda.length > 0 && <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Additional minutes</p>}
-              <div
-                className={`text-[11px] sm:text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed ${MINUTES_PROSE}`}
-                dangerouslySetInnerHTML={{ __html: sanitizeMinutes(meeting.minutes) }}
-              />
-            </>
-          ) : meeting.agenda.length === 0 ? (
-            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No minutes have been written yet.</p>
-          ) : null}
-        </>
-      )}
-      {meeting.minutesUpdatedBy && (
-        <p className="mt-1.5 text-[10px] text-neutral-400 dark:text-neutral-500">Last written by {meeting.minutesUpdatedBy}</p>
-      )}
-    </Card>
-  );
-}
-
 /* -------------------------------------------------------------------------- */
 /* Asynchronous meeting                                                       */
 /* -------------------------------------------------------------------------- */
@@ -1075,6 +870,7 @@ function AsynchronousMeeting({
         )}
       />
 
+      <SyncDispoCard meeting={meeting} roster={roster} isLead={isLead} busy={busy} write={write} />
       {isLead && <MonitoringCard meeting={meeting} roster={roster} progress={progress} />}
     </>
   );

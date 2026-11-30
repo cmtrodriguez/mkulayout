@@ -249,8 +249,10 @@ export type AssessmentQuestionKey = (typeof ASSESSMENT_QUESTIONS)[number]["key"]
 /* SecMeets — Section Meetings                                               */
 /* ------------------------------------------------------------------------ */
 
-export type SecMeetKind = "synchronous" | "asynchronous";
+export type SecMeetKind = "f2f" | "asynchronous";
 export type SecMeetStatus = "Not Started" | "In Progress" | "Completed";
+export const DEFAULT_F2F_TEMPLATE_URL =
+  "https://docs.google.com/document/d/1jIxbYSnxb_SHBpAf6zxohQIiklMaHESkhSttNMzlJgQ/edit?usp=sharing";
 
 /** The four states the official minutes template records. A checkbox cannot
     produce "late" or "excused", so attendance is this set plus "unmarked". */
@@ -277,6 +279,7 @@ export interface SecMeet {
   seq: number;
   title: string;
   kind: SecMeetKind;
+  f2fTemplateUrl: string;
   status: SecMeetStatus;
   /** YYYY-MM-DD, empty until the Editor sets it. */
   meetingDate: string;
@@ -287,8 +290,8 @@ export interface SecMeet {
   /** Minutes keyed by agenda-item ID, so editing agenda order never detaches notes. */
   agendaMinutes: Record<string, string>;
   minutesUpdatedBy: string;
-  /** Synchronous Dispo Check keyed by normalized member email. */
-  syncDispo: Record<string, DispoResponses>;
+  /** Lead-entered Dispo Check keyed by normalized member email. */
+  dispoCheck: Record<string, DispoResponses>;
   /** member email -> attendance state; absent means unmarked. */
   attendance: Record<string, AttendanceStatus>;
 }
