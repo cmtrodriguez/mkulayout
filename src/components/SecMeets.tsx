@@ -589,12 +589,7 @@ function F2FTemplateCard({
         )}
         {isLead && (
           <button onClick={openEditor} disabled={busy} className={ghostButton}>
-            <Pencil className="w-3.5 h-3.5" /> Edit button
-          </button>
-        )}
-        {isLead && (
-          <button onClick={openEditor} disabled={busy} className={ghostButton}>
-            <Pencil className="w-3.5 h-3.5" /> Edit meeting
+            <Pencil className="w-3.5 h-3.5" /> Edit Meeting Details
           </button>
         )}
         {isEditor && (
