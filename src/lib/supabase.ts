@@ -58,6 +58,14 @@ export type AppProfile = {
   avatar_url?: string | null;
 };
 
+export interface TetrisHighScore {
+  memberName: string;
+  score: number;
+  level: number;
+  updatedAt: string;
+  isCurrentUser: boolean;
+}
+
 // UUID validation helper
 function ensureUuid(id?: string | null): string {
   if (typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
@@ -1046,6 +1054,49 @@ export function subscribeToLayoutRealtime(handlers: RealtimeHandlers): () => voi
 }
 
 /* ------------------- Probi Tracker state (app_state row) ------------------- */
+export async function fetchTetrisHighScores(): Promise<TetrisHighScore[]> {
+  if (!supabase) throw new Error("Tetris leaderboard is unavailable without a Supabase connection.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) {
+    console.error("Error reading the Tetris leaderboard session:", sessionError.message);
+    throw new Error(sessionError.message);
+  }
+
+  const { data, error } = await supabase
+    .from("tetris_high_scores")
+    .select("user_id, member_name, score, level, updated_at")
+    .order("score", { ascending: false })
+    .order("level", { ascending: false })
+    .order("updated_at", { ascending: true })
+    .limit(10);
+  if (error) {
+    console.error("Error loading Tetris high scores:", error.message);
+    throw new Error(error.message);
+  }
+
+  const currentUserId = sessionData.session?.user.id;
+  return (data || []).map((row: any) => ({
+    memberName: String(row.member_name ?? "Layout member"),
+    score: Number(row.score) || 0,
+    level: Number(row.level) || 1,
+    updatedAt: String(row.updated_at ?? ""),
+    isCurrentUser: String(row.user_id) === currentUserId
+  }));
+}
+
+export async function submitTetrisHighScore(memberName: string, score: number, level: number): Promise<void> {
+  if (!supabase) throw new Error("Tetris score could not be saved without a Supabase connection.");
+  const { error } = await supabase.rpc("submit_tetris_high_score", {
+    p_member_name: memberName.trim(),
+    p_score: score,
+    p_level: level
+  });
+  if (error) {
+    console.error("Error saving Tetris high score:", error.message);
+    throw new Error(error.message);
+  }
+}
+
 export async function fetchProbiTrackerState(): Promise<ProbiTrackerState | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.from("app_state").select("data").eq("id", "probi_tracker").maybeSingle();

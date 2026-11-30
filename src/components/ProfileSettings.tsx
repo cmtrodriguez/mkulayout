@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { 
   User, Shield, Award, Settings, LogOut, Eye, EyeOff, Volume2, 
   Sparkles, CheckCircle, HelpCircle, Palette, Lock, Sun, Moon, 
@@ -12,6 +12,7 @@ import { OFFICIAL_MEMBERS_MAP, getOfficialFullName, getPreferredFirstName } from
 import { AccentTheme, ACCENT_OPTIONS } from "../lib/accentTheme";
 import { byReleaseDateDesc } from "../lib/taskDate";
 import { releaseFormatLabel } from "../lib/taskRelease";
+import { fetchTetrisHighScores, submitTetrisHighScore, type TetrisHighScore } from "../lib/supabase";
 
 interface ProfileSettingsProps {
   currentUserRole: UserRole;
@@ -62,9 +63,9 @@ interface TetrisGameState {
 
 const TETRIS_COLS = 10;
 const TETRIS_ROWS = 16;
-const TETRIS_TOTAL_ROUNDS = 3;
+const TETRIS_TOTAL_ROUNDS = 10;
 const TETRIS_LINES_PER_ROUND = 3;
-const TETRIS_ROUND_SPEEDS = [820, 640, 480];
+const TETRIS_ROUND_SPEEDS = [820, 760, 700, 640, 580, 520, 460, 400, 340, 280];
 
 const TETROMINOES: { color: string; cells: number[][][] }[] = [
   { color: "bg-cyan-400", cells: [
@@ -252,6 +253,77 @@ function tetrisHardDrop(state: TetrisGameState): TetrisGameState {
   return tetrisLockPiece({ ...state, piece: dropped, score: state.score + 2 * (y - state.piece.y) });
 }
 
+function TetrisLeaderboard({
+  scores,
+  loading,
+  saving,
+  error,
+  onRetry
+}: {
+  scores: TetrisHighScore[];
+  loading: boolean;
+  saving: boolean;
+  error: string;
+  onRetry: () => void;
+}) {
+  return (
+    <aside className="w-full lg:w-64 lg:shrink-0 rounded-xl border border-gray-100 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-800/50 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+          <h4 className="text-xs font-black text-gray-900 dark:text-neutral-100">High score ranking</h4>
+        </div>
+        {saving && <span className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Saving…</span>}
+      </div>
+
+      {error && (
+        <div className="space-y-1">
+          <p className="text-[10px] text-rose-600 dark:text-rose-400 break-words">{error}</p>
+          <button type="button" onClick={onRetry} disabled={loading} className="text-[10px] font-bold text-brand-maroon dark:text-brand-maroon-light underline disabled:opacity-50">
+            Retry
+          </button>
+        </div>
+      )}
+
+      {loading && scores.length === 0 ? (
+        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">Loading rankings…</p>
+      ) : scores.length > 0 ? (
+        <ol className="max-h-64 overflow-y-auto space-y-1">
+          {scores.map((entry, index) => (
+            <li
+              key={`${entry.memberName}-${index}`}
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
+                entry.isCurrentUser
+                  ? "bg-brand-maroon/10 dark:bg-brand-maroon/20"
+                  : "bg-white/80 dark:bg-neutral-900/70"
+              }`}
+            >
+              <span className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[9px] font-black ${
+                index === 0
+                  ? "bg-amber-400 text-amber-950"
+                  : "bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300"
+              }`}>
+                {index + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[10px] font-bold text-neutral-800 dark:text-neutral-200">
+                  {entry.memberName}{entry.isCurrentUser ? " (You)" : ""}
+                </p>
+                <p className="text-[9px] text-neutral-500 dark:text-neutral-400">Level {entry.level}</p>
+              </div>
+              <span className="shrink-0 font-mono text-[10px] font-black text-brand-maroon dark:text-brand-maroon-light">
+                {entry.score.toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ol>
+      ) : !loading && !error ? (
+        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">No scores yet. Be the first to play!</p>
+      ) : null}
+    </aside>
+  );
+}
+
 export default function ProfileSettings({
   currentUserRole,
   currentUserName,
@@ -304,10 +376,52 @@ export default function ProfileSettings({
   // Tetris mini-game state
   const [tetris, setTetris] = useState<TetrisGameState>(tetrisIdleState);
   const tetrisRef = useRef(tetris);
+  const [tetrisHighScores, setTetrisHighScores] = useState<TetrisHighScore[]>([]);
+  const [tetrisScoresLoading, setTetrisScoresLoading] = useState(true);
+  const [tetrisScoreSaving, setTetrisScoreSaving] = useState(false);
+  const [tetrisScoresError, setTetrisScoresError] = useState("");
+  const tetrisScoresRequest = useRef(0);
 
   useEffect(() => {
     tetrisRef.current = tetris;
   }, [tetris]);
+
+  const refreshTetrisHighScores = useCallback(async () => {
+    const requestId = ++tetrisScoresRequest.current;
+    setTetrisScoresLoading(true);
+    try {
+      const scores = await fetchTetrisHighScores();
+      if (requestId === tetrisScoresRequest.current) {
+        setTetrisHighScores(scores);
+        setTetrisScoresError("");
+      }
+    } catch (error) {
+      if (requestId === tetrisScoresRequest.current) {
+        setTetrisScoresError(error instanceof Error ? error.message : "The Tetris ranking could not be loaded.");
+      }
+    } finally {
+      if (requestId === tetrisScoresRequest.current) setTetrisScoresLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshTetrisHighScores();
+  }, [refreshTetrisHighScores]);
+
+  useEffect(() => {
+    if ((tetris.status !== "won" && tetris.status !== "over") || tetris.score <= 0) return;
+    setTetrisScoreSaving(true);
+    void (async () => {
+      try {
+        await submitTetrisHighScore(currentUserName || currentUserEmail, tetris.score, tetris.round);
+        await refreshTetrisHighScores();
+      } catch (error) {
+        setTetrisScoresError(error instanceof Error ? error.message : "Your Tetris score could not be saved.");
+      } finally {
+        setTetrisScoreSaving(false);
+      }
+    })();
+  }, [tetris.status, tetris.score, tetris.round, currentUserName, currentUserEmail, refreshTetrisHighScores]);
 
   // Gravity tick — the drop speed ramps up each round
   useEffect(() => {
@@ -986,14 +1100,14 @@ export default function ProfileSettings({
       </div>
       </div>
 
-      {/* MKule Tetris Break — 3-round mini-game filling the blank space at the page foot */}
+      {/* MKule Tetris Break — 10-round mini-game filling the blank space at the page foot */}
       <div className="glass-card rounded-2xl p-4 sm:p-6 bg-white dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-gray-100 dark:border-neutral-800">
           <div className="flex items-center gap-2">
             <Gamepad2 className="w-5 h-5 text-brand-maroon dark:text-brand-maroon-light" />
             <div>
               <h3 className="font-display font-bold text-gray-950 dark:text-neutral-100 text-sm">MKule Tetris Break</h3>
-              <p className="text-[10px] text-gray-500 dark:text-neutral-400">A quick 3-round layout break — clear {TETRIS_LINES_PER_ROUND} lines per round.</p>
+              <p className="text-[10px] text-gray-500 dark:text-neutral-400">A 10-round layout break — clear {TETRIS_LINES_PER_ROUND} lines per round as the speed increases.</p>
             </div>
           </div>
           <div className="flex items-center gap-2 text-[10px] font-mono font-bold">
@@ -1003,9 +1117,9 @@ export default function ProfileSettings({
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-4 sm:gap-6 items-center sm:items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_16rem] gap-4 lg:gap-6 items-start">
           {/* Playfield */}
-          <div className="grid grid-cols-10 gap-0.5 p-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 shrink-0">
+          <div className="grid grid-cols-10 gap-0.5 p-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 shrink-0 justify-self-center lg:justify-self-start">
             {tetrisView.flatMap((row, y) =>
               row.map((cell, x) => (
                 <div
@@ -1017,7 +1131,7 @@ export default function ProfileSettings({
           </div>
 
           {/* Round info, message and controls */}
-          <div className="flex-1 w-full space-y-3">
+          <div className="w-full min-w-0 space-y-3">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[10px] font-semibold text-gray-500 dark:text-neutral-400">
                 <span>Round progress</span>
@@ -1101,6 +1215,13 @@ export default function ProfileSettings({
               )}
             </div>
           </div>
+          <TetrisLeaderboard
+            scores={tetrisHighScores}
+            loading={tetrisScoresLoading}
+            saving={tetrisScoreSaving}
+            error={tetrisScoresError}
+            onRetry={() => { void refreshTetrisHighScores(); }}
+          />
         </div>
       </div>
     </div>
