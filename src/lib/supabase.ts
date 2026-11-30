@@ -1024,6 +1024,9 @@ export function subscribeToLayoutRealtime(handlers: RealtimeHandlers): () => voi
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "sec_meet_minutes" }, () => {
       handlers.onSecMeetsChange?.();
+    })
+    .on("postgres_changes", { event: "*", schema: "public", table: "sec_meet_sync_dispo" }, () => {
+      handlers.onSecMeetsChange?.();
     });
 
   channel.subscribe((status) => {
@@ -1254,16 +1257,20 @@ function secMeetStatusFromDb(raw: unknown): SecMeetStatus {
  */
 export async function fetchSecMeets(): Promise<SecMeet[]> {
   if (!supabase) return [];
-  const [meetsRes, itemsRes, attendanceRes, minutesRes] = await Promise.all([
+  const [meetsRes, itemsRes, attendanceRes, minutesRes, syncDispoRes] = await Promise.all([
     supabase.from("sec_meets").select("*").order("seq", { ascending: true }),
     supabase.from("sec_meet_items").select("*"),
     supabase.from("sec_meet_attendance").select("*"),
-    supabase.from("sec_meet_minutes").select("*")
+    supabase.from("sec_meet_minutes").select("*"),
+    supabase.from("sec_meet_sync_dispo").select("*")
   ]);
 
   if (meetsRes.error) {
     console.warn("SecMeets fetch failed:", meetsRes.error.message);
     return [];
+  }
+  if (syncDispoRes.error) {
+    console.warn("Synchronous Dispo Check fetch failed:", syncDispoRes.error.message);
   }
 
   const items = (itemsRes.data || []).map(secMeetItemFromDb);
@@ -1276,6 +1283,13 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
     const current = attendanceByMeeting.get(meetingId) || {};
     current[normalizeEmail(row.member_email).toLowerCase()] = row.status as AttendanceStatus;
     attendanceByMeeting.set(meetingId, current);
+  });
+  const syncDispoByMeeting = new Map<string, Record<string, DispoResponses>>();
+  (syncDispoRes.data || []).forEach((row: any) => {
+    const meetingId = String(row.meeting_id);
+    const current = syncDispoByMeeting.get(meetingId) || {};
+    current[normalizeEmail(row.member_email).toLowerCase()] = dispoFromDb(row.dispo) || emptyDispo();
+    syncDispoByMeeting.set(meetingId, current);
   });
 
   return (meetsRes.data || []).map((row: any) => {
@@ -1293,7 +1307,11 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
       agenda: mine.filter((item) => item.kind === "agenda").sort((a, b) => a.position - b.position),
       tasks: mine.filter((item) => item.kind === "task").sort((a, b) => a.position - b.position),
       minutes: String(minutesRow?.minutes ?? ""),
+      agendaMinutes: minutesRow?.agenda_sections && typeof minutesRow.agenda_sections === "object"
+        ? Object.fromEntries(Object.entries(minutesRow.agenda_sections).map(([id, value]) => [id, String(value ?? "")]))
+        : {},
       minutesUpdatedBy: String(minutesRow?.updated_by ?? ""),
+      syncDispo: syncDispoByMeeting.get(meetingId) || {},
       attendance: attendanceByMeeting.get(meetingId) || {}
     } as SecMeet;
   });
@@ -1488,17 +1506,39 @@ export async function setSecMeetAttendance(
 export async function saveSecMeetMinutes(
   meetingId: string,
   minutes: string,
-  updatedBy: string
+  updatedBy: string,
+  agendaSections: Record<string, string>
 ): Promise<boolean> {
   if (!supabase) return false;
   const { error } = await supabase.from("sec_meet_minutes").upsert({
     meeting_id: meetingId,
     minutes,
+    agenda_sections: agendaSections,
     updated_by: updatedBy,
     updated_at: new Date().toISOString()
   }, { onConflict: "meeting_id" });
   if (error) {
     console.error("Error saving minutes:", error.message);
+    return false;
+  }
+  return true;
+}
+
+/** Saves the lead-entered synchronous Dispo Check row for one member. */
+export async function saveSecMeetSyncDispo(
+  meetingId: string,
+  memberEmail: string,
+  responses: DispoResponses
+): Promise<boolean> {
+  if (!supabase) return false;
+  const { error } = await supabase.from("sec_meet_sync_dispo").upsert({
+    meeting_id: meetingId,
+    member_email: normalizeEmail(memberEmail).toLowerCase(),
+    dispo: responses,
+    updated_at: new Date().toISOString()
+  }, { onConflict: "meeting_id,member_email" });
+  if (error) {
+    console.error("Error saving synchronous Dispo Check:", error.message);
     return false;
   }
   return true;

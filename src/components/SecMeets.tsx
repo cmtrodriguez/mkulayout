@@ -46,6 +46,7 @@ import {
   reorderSecMeetItems,
   saveSecMeetMinutes,
   saveSecMeetProgress,
+  saveSecMeetSyncDispo,
   setSecMeetAttendance,
   updateSecMeet,
   updateSecMeetItem,
@@ -547,6 +548,7 @@ function SynchronousMeeting({
         onDelete={write((id: string) => deleteSecMeetItem(id))}
         onReorder={write((ids: string[]) => reorderSecMeetItems(ids))}
       />
+      <SyncDispoCard meeting={meeting} roster={roster} isLead={isLead} busy={busy} write={write} />
       <MinutesCard meeting={meeting} isLead={isLead} busy={busy} myName={myName} write={write} />
     </>
   );
@@ -617,6 +619,107 @@ function AttendanceCard({
         })}
       </ul>
       {roster.length === 0 && <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No layout members are in the directory yet.</p>}
+    </Card>
+  );
+}
+
+function SyncDispoCard({
+  meeting, roster, isLead, busy, write
+}: {
+  meeting: SecMeet;
+  roster: SecMeetRosterEntry[];
+  isLead: boolean;
+  busy: boolean;
+  write: Write;
+}) {
+  const [drafts, setDrafts] = useState(meeting.syncDispo);
+
+  useEffect(() => {
+    setDrafts(meeting.syncDispo);
+  }, [meeting.id]);
+
+  const entryFor = (email: string) => drafts[email] || emptyDispo();
+  const sameEntry = (email: string) => {
+    const current = meeting.syncDispo[email] || emptyDispo();
+    const draft = entryFor(email);
+    return DISPO_CATEGORIES.every(({ key }) => current[key] === draft[key]);
+  };
+
+  return (
+    <Card icon={ListChecks} title="Dispo Check" note="Synchronous 4Ps responses recorded by the Layout Editor or Deputy.">
+      {roster.length > 0 ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr className="bg-brand-maroon text-white">
+                <th className="p-2 text-[10px] font-black uppercase">Member</th>
+                {DISPO_CATEGORIES.map((category) => (
+                  <th key={category.key} className="p-2 text-[10px] font-black uppercase">{category.column}</th>
+                ))}
+                {isLead && <th className="p-2 text-[10px] font-black uppercase">Save</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {roster.map((member) => {
+                const entry = entryFor(member.email);
+                const absent = meeting.attendance[member.email] === "A";
+                return (
+                  <tr key={member.email} className={`border border-neutral-300 dark:border-neutral-700 ${absent ? "bg-neutral-200 text-neutral-500 dark:bg-neutral-700 dark:text-neutral-400" : "bg-white dark:bg-neutral-900"}`}>
+                    <td className="p-2 align-top">
+                      <div className="text-[11px] font-bold">{member.officialName}</div>
+                      {isLead && (
+                        <label className="mt-1 flex items-center gap-1 text-[10px] font-semibold">
+                          <input
+                            type="checkbox"
+                            checked={absent}
+                            disabled={busy}
+                            onChange={(event) => write(() => setSecMeetAttendance(
+                              meeting.id, member.email, event.target.checked ? "A" : null
+                            ))()}
+                          />
+                          Absent
+                        </label>
+                      )}
+                    </td>
+                    {DISPO_CATEGORIES.map((category) => (
+                      <td key={category.key} className="p-1.5 align-top">
+                        {isLead ? (
+                          <textarea
+                            rows={3}
+                            className={`${inputClass} min-w-[135px] resize-y`}
+                            value={entry[category.key]}
+                            disabled={busy || absent}
+                            aria-label={`${category.label} response for ${member.displayName}`}
+                            onChange={(event) => setDrafts((current) => ({
+                              ...current,
+                              [member.email]: { ...entry, [category.key]: event.target.value }
+                            }))}
+                          />
+                        ) : (
+                          <p className="whitespace-pre-wrap text-[10px]">{absent ? "" : entry[category.key]}</p>
+                        )}
+                      </td>
+                    ))}
+                    {isLead && (
+                      <td className="p-1.5 align-top">
+                        <button
+                          disabled={busy || sameEntry(member.email)}
+                          onClick={write(() => saveSecMeetSyncDispo(meeting.id, member.email, entry))}
+                          className={primaryButton}
+                        >
+                          <Check className="w-3.5 h-3.5" /> Save
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No layout members are in the directory yet.</p>
+      )}
     </Card>
   );
 }
@@ -757,6 +860,7 @@ function MinutesCard({
   write: Write;
 }) {
   const [draft, setDraft] = useState(meeting.minutes);
+  const [agendaDraft, setAgendaDraft] = useState(meeting.agendaMinutes);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState(false);
   const editorRef = useRef<HTMLDivElement | null>(null);
@@ -767,15 +871,20 @@ function MinutesCard({
   useEffect(() => {
     if (editing) return;
     setDraft(meeting.minutes);
+    setAgendaDraft(meeting.agendaMinutes);
     if (editorRef.current) editorRef.current.innerHTML = toEditorHtml(meeting.minutes);
-  }, [meeting.minutes, editing]);
+  }, [meeting.minutes, meeting.agendaMinutes, editing]);
   useEffect(() => {
     if (!saved) return;
     const timer = window.setTimeout(() => setSaved(false), 2500);
     return () => window.clearTimeout(timer);
   }, [saved]);
 
-  const changed = draft !== meeting.minutes;
+  const agendaSections = Object.fromEntries(
+    meeting.agenda.map((item) => [item.id, agendaDraft[item.id] || ""])
+  );
+  const changed = draft !== meeting.minutes
+    || meeting.agenda.some((item) => (agendaDraft[item.id] || "") !== (meeting.agendaMinutes[item.id] || ""));
 
   const format = (command: string) => {
     editorRef.current?.focus();
@@ -796,7 +905,7 @@ function MinutesCard({
             <button
               disabled={busy || !changed}
               onClick={write(async () => {
-                const ok = await saveSecMeetMinutes(meeting.id, sanitizeMinutes(draft), myName);
+                const ok = await saveSecMeetMinutes(meeting.id, sanitizeMinutes(draft), myName, agendaSections);
                 if (ok) { setEditing(false); setSaved(true); }
                 return ok;
               })}
@@ -810,6 +919,27 @@ function MinutesCard({
     >
       {isLead ? (
         <>
+          {meeting.agenda.map((item, index) => (
+            <label key={item.id} className="block mt-2 space-y-1">
+              <span className="text-[11px] font-black text-neutral-800 dark:text-neutral-200">
+                {String.fromCharCode(65 + (index % 26))}. {item.title}
+              </span>
+              <textarea
+                rows={2}
+                className={`${inputClass} resize-y leading-relaxed`}
+                value={agendaDraft[item.id] || ""}
+                disabled={busy}
+                placeholder={`Minutes for ${item.title}`}
+                onChange={(event) => {
+                  setEditing(true);
+                  setAgendaDraft((current) => ({ ...current, [item.id]: event.target.value }));
+                }}
+              />
+            </label>
+          ))}
+          {meeting.agenda.length > 0 && (
+            <p className="mt-3 mb-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Additional minutes</p>
+          )}
           <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 px-1 py-1">
             {MINUTES_TOOLS.map((tool) => (
               <button
@@ -834,13 +964,30 @@ function MinutesCard({
             data-placeholder="Write the minutes. Select text and use the bar above for bold, italics, bullets and alignment."
           />
         </>
-      ) : meeting.minutes ? (
-        <div
-          className={`text-[11px] sm:text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed ${MINUTES_PROSE}`}
-          dangerouslySetInnerHTML={{ __html: sanitizeMinutes(meeting.minutes) }}
-        />
       ) : (
-        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No minutes have been written yet.</p>
+        <>
+          {meeting.agenda.map((item, index) => (
+            <div key={item.id} className="mb-2">
+              <h4 className="text-[11px] font-black text-neutral-800 dark:text-neutral-200">
+                {String.fromCharCode(65 + (index % 26))}. {item.title}
+              </h4>
+              <p className="whitespace-pre-wrap text-[11px] sm:text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed">
+                {meeting.agendaMinutes[item.id] || ""}
+              </p>
+            </div>
+          ))}
+          {meeting.minutes ? (
+            <>
+              {meeting.agenda.length > 0 && <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Additional minutes</p>}
+              <div
+                className={`text-[11px] sm:text-xs text-neutral-800 dark:text-neutral-200 leading-relaxed ${MINUTES_PROSE}`}
+                dangerouslySetInnerHTML={{ __html: sanitizeMinutes(meeting.minutes) }}
+              />
+            </>
+          ) : meeting.agenda.length === 0 ? (
+            <p className="text-[11px] text-neutral-500 dark:text-neutral-400">No minutes have been written yet.</p>
+          ) : null}
+        </>
       )}
       {meeting.minutesUpdatedBy && (
         <p className="mt-1.5 text-[10px] text-neutral-400 dark:text-neutral-500">Last written by {meeting.minutesUpdatedBy}</p>

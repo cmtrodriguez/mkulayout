@@ -97,7 +97,7 @@ function parseMinutes(minutes: string): MinutesBlock[] {
 
   if (!/<[a-z]/i.test(minutes)) {
     return minutes.split(/\r?\n/).map((raw) => {
-      const text = raw.trim().replace(/^\d+[.)]\s*/, "");
+      const text = raw.trim();
       return {
         runs: text ? [{ text, bold: false, italic: false, underline: false }] : [],
         align: "left" as const,
@@ -281,7 +281,7 @@ export async function exportSecMeetPdf(input: {
           // Times encoding, which would leave the item with no mark at all.
           doc.setFillColor(0, 0, 0);
           doc.circle(MARGIN + markIndent + 3, y - 3.5, 1.8, "F");
-        } else {
+        } else if (marker) {
           setFont(true, false);
           doc.text(marker, MARGIN + markIndent, y);
         }
@@ -292,11 +292,20 @@ export async function exportSecMeetPdf(input: {
   };
 
   const writeHeading = (marker: string, text: string) => {
-    breakFor(LINE + 4);
-    setFont(true, false);
-    doc.text(marker, MARGIN + ITEM_MARK, y);
-    doc.text(text, MARGIN + ITEM_TEXT, y);
-    y += LINE + 4;
+    const lines = wrapRuns(
+      [{ text, bold: true, italic: false, underline: false }],
+      CONTENT_WIDTH - ITEM_TEXT,
+    );
+    lines.forEach((line, index) => {
+      breakFor(LINE + (index === lines.length - 1 ? 4 : 0));
+      if (index === 0) {
+        setFont(true, false);
+        doc.text(marker, MARGIN + ITEM_MARK, y);
+      }
+      drawLine(line, CONTENT_WIDTH - ITEM_TEXT, MARGIN + ITEM_TEXT, "left");
+      y += LINE;
+    });
+    y += 4;
   };
 
   // --- Title block --------------------------------------------------------
@@ -397,6 +406,9 @@ export async function exportSecMeetPdf(input: {
   y = rowTop + 24;
 
   // --- I. DISPO CHECK -----------------------------------------------------
+  // Keep the table and heading together on a page of their own, as in the
+  // section's printed template.
+  newPage();
   writeHeading(`${romanOf(1)}.`, "DISPO CHECK");
   spacer(6);
 
@@ -411,8 +423,15 @@ export async function exportSecMeetPdf(input: {
     body: roster.map((entry) => {
       // A member's own answers stay private: only the Editor and Deputy export
       // them, and everyone else gets the blank form the template ships with.
-      const responses = viewerIsLead ? responseOf(entry.email) : null;
-      return [entry.surname, ...DISPO_CATEGORIES.map((category) => responses?.[category.key] ?? "")];
+      const syncEntry = meeting.kind === "synchronous" ? meeting.syncDispo[entry.email] : null;
+      const responses = viewerIsLead
+        ? meeting.kind === "synchronous" ? syncEntry : responseOf(entry.email)
+        : null;
+      const absent = meeting.attendance[entry.email] === "A";
+      return [
+        entry.surname,
+        ...DISPO_CATEGORIES.map((category) => absent ? "" : responses?.[category.key] ?? "")
+      ];
     }),
     theme: "grid",
     showHead: "firstPage",
@@ -426,6 +445,14 @@ export async function exportSecMeetPdf(input: {
       3: { cellWidth: (558 - 100) / 4, valign: "top" },
       4: { cellWidth: (558 - 100) / 4, valign: "top" },
     },
+    didParseCell: (data) => {
+      if (data.section !== "body") return;
+      const entry = roster[data.row.index];
+      if (entry && meeting.attendance[entry.email] === "A") {
+        data.cell.styles.fillColor = [210, 210, 210];
+        data.cell.styles.textColor = [90, 90, 90];
+      }
+    },
     didDrawPage: (data) => drawMasthead(data.pageNumber),
   });
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 24;
@@ -436,7 +463,22 @@ export async function exportSecMeetPdf(input: {
 
   // Every block the Editor wrote becomes one lettered item; a paragraph break
   // in the editor is kept as a gap rather than an empty letter.
-  let letter = 0;
+  let letter = meeting.agenda.length;
+  meeting.agenda.forEach((item, index) => {
+    writeHeading(`${LETTERS[index % LETTERS.length]}.`, item.title);
+    parseMinutes(meeting.agendaMinutes[item.id] || "").forEach((block) => {
+      if (block.runs.length === 0) {
+        spacer(8);
+        return;
+      }
+      const marker = block.list === "ul"
+        ? BULLET
+        : block.list === "ol"
+          ? `${block.index}.`
+          : "";
+      writeMarked(marker, block.runs, MINUTE_MARK, MINUTE_TEXT, block.align);
+    });
+  });
   parseMinutes(meeting.minutes).forEach((block) => {
     if (block.runs.length === 0) {
       spacer(8);

@@ -284,7 +284,11 @@ export interface SecMeet {
   agenda: SecMeetItem[];
   tasks: SecMeetItem[];
   minutes: string;
+  /** Minutes keyed by agenda-item ID, so editing agenda order never detaches notes. */
+  agendaMinutes: Record<string, string>;
   minutesUpdatedBy: string;
+  /** Synchronous Dispo Check keyed by normalized member email. */
+  syncDispo: Record<string, DispoResponses>;
   /** member email -> attendance state; absent means unmarked. */
   attendance: Record<string, AttendanceStatus>;
 }
