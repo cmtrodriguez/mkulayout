@@ -253,6 +253,7 @@ export type SecMeetKind = "f2f" | "asynchronous";
 export type SecMeetStatus = "Not Started" | "In Progress" | "Completed";
 export const DEFAULT_F2F_TEMPLATE_URL =
   "https://docs.google.com/document/d/1jIxbYSnxb_SHBpAf6zxohQIiklMaHESkhSttNMzlJgQ/edit?usp=sharing";
+export const DEFAULT_F2F_BUTTON_LABEL = "Open F2F minutes template";
 
 /** The four states the official minutes template records. A checkbox cannot
     produce "late" or "excused", so attendance is this set plus "unmarked". */
@@ -280,6 +281,7 @@ export interface SecMeet {
   title: string;
   kind: SecMeetKind;
   f2fTemplateUrl: string;
+  f2fButtonLabel: string;
   status: SecMeetStatus;
   /** YYYY-MM-DD, empty until the Editor sets it. */
   meetingDate: string;

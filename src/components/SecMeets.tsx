@@ -6,7 +6,6 @@ import {
   Check,
   Download,
   ExternalLink,
-  FileText,
   ListChecks,
   Pencil,
   Plus,
@@ -17,6 +16,7 @@ import {
 import {
   DISPO_CATEGORIES,
   DispoResponses,
+  DEFAULT_F2F_BUTTON_LABEL,
   SecMeet,
   SecMeetItem,
   SecMeetProgress,
@@ -499,25 +499,19 @@ function F2FTemplateCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(meeting.f2fTemplateUrl);
+  const [draftLabel, setDraftLabel] = useState(meeting.f2fButtonLabel);
   const templateUrl = safeExternalUrl(meeting.f2fTemplateUrl);
   const draftUrl = safeExternalUrl(draft);
+  const buttonLabel = meeting.f2fButtonLabel.trim() || DEFAULT_F2F_BUTTON_LABEL;
 
   useEffect(() => {
     setEditing(false);
     setDraft(meeting.f2fTemplateUrl);
-  }, [meeting.id, meeting.f2fTemplateUrl]);
+    setDraftLabel(meeting.f2fButtonLabel);
+  }, [meeting.id, meeting.f2fTemplateUrl, meeting.f2fButtonLabel]);
 
   return (
-    <Card
-      icon={FileText}
-      title="F2F Minutes template"
-      note="Available to all layout members."
-      action={isLead && !editing ? (
-        <button onClick={() => setEditing(true)} className={ghostButton}>
-          <Pencil className="w-3.5 h-3.5" /> Edit link
-        </button>
-      ) : undefined}
-    >
+    <div className="space-y-2">
       {editing ? (
         <div className="space-y-2">
           <label className="block space-y-1">
@@ -531,36 +525,64 @@ function F2FTemplateCard({
               placeholder="https://docs.google.com/document/..."
             />
           </label>
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">Button label</span>
+            <input
+              className={inputClass}
+              value={draftLabel}
+              disabled={busy}
+              onChange={(event) => setDraftLabel(event.target.value)}
+              placeholder="Open minutes template"
+            />
+          </label>
           <div className="flex justify-end gap-1.5">
-            <button onClick={() => { setDraft(meeting.f2fTemplateUrl); setEditing(false); }} className={ghostButton}>
+            <button onClick={() => {
+              setDraft(meeting.f2fTemplateUrl);
+              setDraftLabel(meeting.f2fButtonLabel);
+              setEditing(false);
+            }} className={ghostButton}>
               <X className="w-3.5 h-3.5" /> Cancel
             </button>
             <button
-              disabled={busy || !draftUrl}
+              disabled={busy || !draftUrl || !draftLabel.trim()}
               onClick={write(async () => {
-                const ok = await saveSecMeetF2FTemplate(meeting.id, draftUrl);
+                const ok = await saveSecMeetF2FTemplate(meeting.id, draftUrl, draftLabel);
                 if (ok) setEditing(false);
                 return ok;
               })}
               className={primaryButton}
             >
-              <Check className="w-3.5 h-3.5" /> Save link
+              <Check className="w-3.5 h-3.5" /> Save button
             </button>
           </div>
         </div>
       ) : templateUrl ? (
-        <a
-          href={templateUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={primaryButton}
-        >
-          <ExternalLink className="w-3.5 h-3.5" /> Open F2F minutes template
-        </a>
+        <div className="flex items-center gap-2">
+          <a
+            href={templateUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={primaryButton}
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> {buttonLabel}
+          </a>
+          {isLead && (
+            <button onClick={() => setEditing(true)} className={ghostButton}>
+              <Pencil className="w-3.5 h-3.5" /> Edit button
+            </button>
+          )}
+        </div>
       ) : (
-        <p className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable. Ask a Layout Editor or Deputy to update it.</p>
+        <div className="space-y-2">
+          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">The template link is unavailable.</p>
+          {isLead && (
+            <button onClick={() => setEditing(true)} className={ghostButton}>
+              <Pencil className="w-3.5 h-3.5" /> Edit button
+            </button>
+          )}
+        </div>
       )}
-    </Card>
+    </div>
   );
 }
 

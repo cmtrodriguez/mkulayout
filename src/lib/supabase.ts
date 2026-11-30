@@ -25,6 +25,7 @@ import {
   SecMeetProgress,
   AttendanceStatus,
   DispoResponses,
+  DEFAULT_F2F_BUTTON_LABEL,
   DEFAULT_F2F_TEMPLATE_URL,
   DISPO_CATEGORIES,
   emptyDispo
@@ -1299,9 +1300,13 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
     current[normalizeEmail(row.member_email).toLowerCase()] = dispoFromDb(row.dispo) || emptyDispo();
     dispoByMeeting.set(meetingId, current);
   });
-  const f2fTemplateByMeeting = new Map(
-    (f2fTemplatesRes.data || []).map((row: any) => [String(row.meeting_id), String(row.template_url ?? "")])
-  );
+  const f2fTemplateByMeeting = new Map<string, { url: string; buttonLabel: string }>();
+  (f2fTemplatesRes.data || []).forEach((row: any) => {
+    f2fTemplateByMeeting.set(String(row.meeting_id), {
+      url: String(row.template_url ?? ""),
+      buttonLabel: String(row.button_label ?? DEFAULT_F2F_BUTTON_LABEL)
+    });
+  });
 
   return (meetsRes.data || []).map((row: any) => {
     const meetingId = String(row.id);
@@ -1312,7 +1317,8 @@ export async function fetchSecMeets(): Promise<SecMeet[]> {
       seq: Number(row.seq) || 0,
       title: String(row.title ?? ""),
       kind: row.kind === "asynchronous" ? "asynchronous" : "f2f",
-      f2fTemplateUrl: f2fTemplateByMeeting.get(meetingId) || "",
+      f2fTemplateUrl: f2fTemplateByMeeting.get(meetingId)?.url || "",
+      f2fButtonLabel: f2fTemplateByMeeting.get(meetingId)?.buttonLabel || DEFAULT_F2F_BUTTON_LABEL,
       status: secMeetStatusFromDb(row.status),
       meetingDate: String(row.meeting_date ?? ""),
       details: String(row.details ?? ""),
@@ -1390,7 +1396,8 @@ export async function createSecMeet(input: {
   if (input.kind === "f2f") {
     const { error: linkError } = await supabase.from("sec_meet_f2f_templates").insert({
       meeting_id: data.id,
-      template_url: DEFAULT_F2F_TEMPLATE_URL
+      template_url: DEFAULT_F2F_TEMPLATE_URL,
+      button_label: DEFAULT_F2F_BUTTON_LABEL
     });
     if (linkError) {
       console.error("Error creating F2F template link:", linkError.message);
@@ -1424,19 +1431,24 @@ export async function updateSecMeet(
   return true;
 }
 
-/** Updates only the F2F template URL; leads cannot use this to edit meeting metadata. */
-export async function saveSecMeetF2FTemplate(meetingId: string, templateUrl: string): Promise<boolean> {
-  if (!supabase || !templateUrl.trim()) return false;
+/** Saves the F2F template and completes the meeting once its link and label are set. */
+export async function saveSecMeetF2FTemplate(
+  meetingId: string,
+  templateUrl: string,
+  buttonLabel: string
+): Promise<boolean> {
+  if (!supabase || !templateUrl.trim() || !buttonLabel.trim()) return false;
   const { error } = await supabase.from("sec_meet_f2f_templates").upsert({
     meeting_id: meetingId,
     template_url: templateUrl.trim(),
+    button_label: buttonLabel.trim(),
     updated_at: new Date().toISOString()
   }, { onConflict: "meeting_id" });
   if (error) {
     console.error("Error saving F2F template link:", error.message);
     return false;
   }
-  return true;
+  return updateSecMeet(meetingId, { status: "Completed" });
 }
 
 export async function deleteSecMeet(meetingId: string): Promise<boolean> {
