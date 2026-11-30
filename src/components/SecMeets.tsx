@@ -162,6 +162,10 @@ export default function SecMeets({
         setBusy(false);
       }
     };
+  const onDeleteMeeting = write(async () => {
+    if (!meeting || !window.confirm(`Remove '${meeting.title}'? Its meeting data, template link and member progress go with it.`)) return true;
+    return deleteSecMeet(meeting.id);
+  });
 
   return (
     <section className="bg-white dark:bg-neutral-900 border border-neutral-200/70 dark:border-neutral-800 rounded-xl sm:rounded-2xl shadow-sm overflow-hidden text-left">
@@ -219,7 +223,7 @@ export default function SecMeets({
           </p>
         ) : (
           meeting.kind === "f2f" ? (
-            <F2FTemplateCard meeting={meeting} isLead={isLead} busy={busy} write={write} />
+            <F2FTemplateCard meeting={meeting} isEditor={isEditor} isLead={isLead} busy={busy} write={write} onDelete={onDeleteMeeting} />
           ) : (
             <>
               <MeetingInfo
@@ -231,10 +235,7 @@ export default function SecMeets({
                 isLead={isLead}
                 busy={busy}
                 onSave={write((patch: MeetingPatch) => updateSecMeet(meeting.id, patch))}
-                onDelete={write(async () => {
-                  if (!window.confirm(`Remove '${meeting.title}'? Its meeting data, template link and member progress go with it.`)) return true;
-                  return deleteSecMeet(meeting.id);
-                })}
+                onDelete={onDeleteMeeting}
                 onError={setError}
               />
               <AsynchronousMeeting meeting={meeting} roster={roster} progress={progress} isEditor={isEditor} isLead={isLead} busy={busy} myEmail={myEmail} write={write} />
@@ -490,12 +491,14 @@ function safeExternalUrl(value: string): string {
 }
 
 function F2FTemplateCard({
-  meeting, isLead, busy, write
+  meeting, isEditor, isLead, busy, write, onDelete
 }: {
   meeting: SecMeet;
+  isEditor: boolean;
   isLead: boolean;
   busy: boolean;
   write: Write;
+  onDelete: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(meeting.f2fTemplateUrl);
@@ -581,6 +584,17 @@ function F2FTemplateCard({
             </button>
           )}
         </div>
+      )}
+      {isEditor && (
+        <button
+          onClick={onDelete}
+          disabled={busy}
+          className={ghostButton}
+          title="Remove this meeting"
+          aria-label="Remove this meeting"
+        >
+          <Trash2 className="w-3.5 h-3.5" /> Delete meeting
+        </button>
       )}
     </div>
   );
