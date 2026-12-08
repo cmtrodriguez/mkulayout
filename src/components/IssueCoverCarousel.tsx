@@ -114,17 +114,19 @@ export default function IssueCoverCarousel({ sizing = "height" }: IssueCoverCaro
         <ChevronRight className="w-4 h-4" />
       </button>
 
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-0 sm:gap-1.5 px-1.5 py-0.5 sm:px-2.5 sm:py-1.5 rounded-full bg-black/35 backdrop-blur-sm">
         {ISSUES.map((cover, slide) => (
           <button
             key={cover.fileId}
             onClick={() => setIndex(slide)}
-            className="w-6 h-6 flex items-center justify-center rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            className="w-5 h-5 sm:w-6 sm:h-6 flex items-center justify-center rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             aria-label={`Show issue ${cover.label} cover`}
             aria-current={slide === index}
           >
             <span className={`rounded-full transition-all ${
-              slide === index ? "w-2 h-2 bg-white" : "w-1.5 h-1.5 bg-white/45 hover:bg-white/80"
+              slide === index
+                ? "w-4 h-1 sm:w-5 sm:h-1.5 bg-white"
+                : "w-1 h-1 sm:w-1.5 sm:h-1.5 bg-white/45 hover:bg-white/80"
             }`} />
           </button>
         ))}
