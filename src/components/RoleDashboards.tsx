@@ -288,7 +288,7 @@ export function LayoutStaffDashboard({
                               isEditorRole={true} 
                             />
                           ) : (
-                            "The Layout Editor has requested revisions on your design layout. Please review comments below, update your draft on Canva/Drive, and click 'Mark Accomplished' when ready."
+                            "Kindly review revision comments below, update your draft on Canva or GDrive, and click 'Mark Accomplished' again when ready."
                           )}
                         </div>
                       </div>

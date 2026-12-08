@@ -8,7 +8,7 @@ const SWIPE_MIN_PX = 40;
 const SLIDE_GAP = "0.75rem";
 
 interface IssueCoverCarouselProps {
-  sizing?: "height" | "width";
+  sizing?: "height" | "width" | "heightAtXl";
 }
 
 export default function IssueCoverCarousel({ sizing = "height" }: IssueCoverCarouselProps) {
@@ -29,7 +29,11 @@ export default function IssueCoverCarousel({ sizing = "height" }: IssueCoverCaro
   return (
     <div
       className={`relative rounded-2xl sm:rounded-3xl border border-brand-maroon/20 dark:border-brand-maroon/40 shadow-sm overflow-hidden ${
-        sizing === "height" ? "lg:h-full lg:w-auto lg:aspect-[800/945]" : "w-full"
+        sizing === "height"
+          ? "lg:h-full lg:w-auto lg:aspect-[800/945]"
+          : sizing === "heightAtXl"
+            ? "w-full xl:h-full xl:w-auto xl:aspect-[800/945]"
+            : "w-full"
       }`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}

@@ -55,7 +55,7 @@ export default function SecMeetMinutesModal({ meetings, onClose }: SecMeetMinute
                 SecMeet Minutes
               </h2>
               <p className="text-[10px] sm:text-xs text-neutral-500 dark:text-neutral-400">
-                Section meeting records and minutes documents
+                Select a meeting card with a linked document to open its GDocs minutes.
               </p>
             </div>
           </div>

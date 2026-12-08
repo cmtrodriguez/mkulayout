@@ -580,10 +580,12 @@ export default function DashboardOverview({
           )}
 
           {/* DYNAMIC LAYOUT WORKSPACE */}
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 sm:gap-4 pt-0 sm:pt-1">
+          <div className={`grid grid-cols-1 gap-2.5 sm:gap-4 pt-0 sm:pt-1 ${
+            isStaffOrProbi ? "xl:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)]" : "xl:grid-cols-12"
+          }`}>
             
             {/* Left Side: Tasks list */}
-            <div className={`${isStaffOrProbi ? "xl:col-span-9 xl:col-start-1 xl:row-start-1" : "xl:col-span-8"} space-y-2 sm:space-y-3`}>
+            <div className={`${isStaffOrProbi ? "xl:col-start-1 xl:row-start-1" : "xl:col-span-8"} space-y-2 sm:space-y-3`}>
               <div className="flex items-center justify-between pb-0.5 sm:pb-1">
                 <h3 className="font-sans font-black text-sm sm:text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">
                   My Layout Assignments
@@ -669,7 +671,7 @@ export default function DashboardOverview({
             </div>
 
             {/* Right Side: Deadlines timeline */}
-            <div className={`${isStaffOrProbi ? "xl:col-span-9 xl:col-start-1 xl:row-start-2" : "xl:col-span-4"} space-y-2 sm:space-y-3`}>
+            <div className={`${isStaffOrProbi ? "xl:col-start-1 xl:row-start-2" : "xl:col-span-4"} space-y-2 sm:space-y-3`}>
               <div className="flex items-center justify-between pb-0.5 sm:pb-1">
                 <h3 className="font-sans font-black text-sm sm:text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">
                   Deadlines Timeline
@@ -742,9 +744,9 @@ export default function DashboardOverview({
             </div>
 
             {isStaffOrProbi && (
-              <div className="min-w-0 xl:col-span-3 xl:col-start-10 xl:row-start-1 xl:row-span-2 flex items-start justify-center xl:justify-end">
-                <div className="w-full max-w-[340px] xl:max-w-none">
-                  <IssueCoverCarousel sizing="width" />
+              <div className="min-w-0 xl:col-start-2 xl:row-start-1 xl:row-span-2 flex items-start justify-center xl:items-stretch xl:justify-end">
+                <div className="w-full max-w-[340px] xl:h-full xl:max-w-none xl:flex xl:justify-end">
+                  <IssueCoverCarousel sizing="heightAtXl" />
                 </div>
               </div>
             )}
