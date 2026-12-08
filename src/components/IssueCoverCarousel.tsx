@@ -7,7 +7,11 @@ const SWIPE_MIN_PX = 40;
 // The track gaps each slide, so advancing moves a full slide plus that gap.
 const SLIDE_GAP = "0.75rem";
 
-export default function IssueCoverCarousel() {
+interface IssueCoverCarouselProps {
+  sizing?: "height" | "width";
+}
+
+export default function IssueCoverCarousel({ sizing = "height" }: IssueCoverCarouselProps) {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
@@ -24,7 +28,9 @@ export default function IssueCoverCarousel() {
 
   return (
     <div
-      className="relative rounded-2xl sm:rounded-3xl border border-brand-maroon/20 dark:border-brand-maroon/40 shadow-sm overflow-hidden lg:h-full lg:w-auto lg:aspect-[800/945]"
+      className={`relative rounded-2xl sm:rounded-3xl border border-brand-maroon/20 dark:border-brand-maroon/40 shadow-sm overflow-hidden ${
+        sizing === "height" ? "lg:h-full lg:w-auto lg:aspect-[800/945]" : "w-full"
+      }`}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onTouchStart={(e) => {
