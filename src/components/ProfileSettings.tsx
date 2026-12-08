@@ -275,6 +275,7 @@ export default function ProfileSettings({
   setDyslexicFont,
   onLogout,
 }: ProfileSettingsProps) {
+  const isLayoutMember = currentUserRole !== "Publication Editor-in-Chief";
   const [probiDocLink, setProbiDocLink] = useState("");
   // Find current user's full member object for details
   const officialAccount = OFFICIAL_ACCOUNTS.find(
@@ -987,6 +988,7 @@ export default function ProfileSettings({
       </div>
       </div>
 
+      <div className={`grid grid-cols-1 items-stretch gap-4 ${isLayoutMember ? "xl:grid-cols-2" : ""}`}>
       {/* MKule Tetris Break — 10-round mini-game filling the blank space at the page foot */}
       <div className="glass-card rounded-2xl p-4 sm:p-6 bg-white dark:bg-neutral-900 border border-gray-100 dark:border-neutral-800 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 border-gray-100 dark:border-neutral-800">
@@ -1004,7 +1006,7 @@ export default function ProfileSettings({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)_16rem] gap-4 lg:gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[auto_minmax(0,1fr)] gap-4 lg:gap-6 items-start">
           {/* Playfield */}
           <div className="grid grid-cols-10 gap-0.5 p-1.5 rounded-xl bg-neutral-100 dark:bg-neutral-950 border border-gray-200 dark:border-neutral-800 shrink-0 justify-self-center lg:justify-self-start">
             {tetrisView.flatMap((row, y) =>
@@ -1102,8 +1104,9 @@ export default function ProfileSettings({
               )}
             </div>
           </div>
-          <PitchBankCard currentUserRole={currentUserRole} currentUserName={currentUserName || currentUserEmail} />
         </div>
+      </div>
+      <PitchBankCard currentUserRole={currentUserRole} currentUserName={currentUserName || currentUserEmail} />
       </div>
     </div>
   );

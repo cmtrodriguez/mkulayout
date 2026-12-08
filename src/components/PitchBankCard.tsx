@@ -103,28 +103,33 @@ export default function PitchBankCard({ currentUserRole, currentUserName }: Pitc
 
   return (
     <>
-      <aside className="w-full min-w-0 rounded-xl border border-gray-100 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-800/50 p-3 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Lightbulb className="w-4 h-4 text-amber-500 shrink-0" />
-            <h4 className="text-xs font-black text-gray-900 dark:text-neutral-100">Pitch Bank</h4>
+      <aside className="glass-card flex h-full min-w-0 flex-col space-y-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-neutral-800 dark:bg-neutral-900 sm:p-6">
+        <div className="flex items-center justify-between gap-3 border-b border-gray-100 pb-3 dark:border-neutral-800">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 rounded-xl bg-amber-500/10 p-2 text-amber-600 dark:text-amber-400">
+              <Lightbulb className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h3 className="font-display text-sm font-bold text-gray-950 dark:text-neutral-100">Pitch Bank</h3>
+              <p className="text-[10px] text-gray-500 dark:text-neutral-400">Layout and write-up ideas</p>
+            </div>
           </div>
           {canModerate && (
             <button
               type="button"
               onClick={openEntries}
-              className="shrink-0 rounded-lg border border-brand-maroon/20 bg-brand-maroon/5 px-2 py-1 text-[10px] font-bold text-brand-maroon hover:bg-brand-maroon/10 dark:text-brand-maroon-light"
+              className="shrink-0 rounded-lg border border-brand-maroon/20 bg-brand-maroon/5 px-3 py-2 text-[10px] font-bold text-brand-maroon hover:bg-brand-maroon/10 dark:text-brand-maroon-light"
             >
               View pitches
             </button>
           )}
         </div>
 
-        <p className="text-[10px] leading-relaxed text-neutral-500 dark:text-neutral-400">
+        <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
           Share a layout or write-up idea with the Layout Editor and Deputy.
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-2">
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col space-y-2">
           <label htmlFor="pitch-bank-entry" className="sr-only">Your idea or pitch</label>
           <textarea
             id="pitch-bank-entry"
@@ -135,10 +140,10 @@ export default function PitchBankCard({ currentUserRole, currentUserName }: Pitc
               setSubmitSuccess(false);
             }}
             maxLength={PITCH_MAX_LENGTH}
-            rows={5}
+            rows={7}
             placeholder="Write your layout or write-up pitch…"
             disabled={submitting}
-            className="w-full resize-y rounded-lg border border-gray-200 bg-white px-2.5 py-2 text-[11px] leading-relaxed text-neutral-800 placeholder:text-neutral-400 focus:border-brand-maroon focus:outline-none focus:ring-2 focus:ring-brand-maroon/10 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
+            className="min-h-40 w-full flex-1 resize-y rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-xs leading-relaxed text-neutral-800 placeholder:text-neutral-400 focus:border-brand-maroon focus:outline-none focus:ring-2 focus:ring-brand-maroon/10 disabled:opacity-60 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 dark:placeholder:text-neutral-500"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-[9px] text-neutral-400 dark:text-neutral-500">
