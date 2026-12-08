@@ -39,6 +39,12 @@ export const ISSUES: IssueFile[] = [
     fileId: "1yaDlS3eWc8TTCih_9lsXqEthXAHST8kx",
     url: "https://drive.google.com/file/d/1yaDlS3eWc8TTCih_9lsXqEthXAHST8kx/view?usp=sharing",
   },
+  {
+    key: "1k8",
+    label: "1K8",
+    fileId: "1c15O6IKolMZNTJXuTc9hZqDeRDUT9X8Y",
+    url: "https://drive.google.com/file/d/1c15O6IKolMZNTJXuTc9hZqDeRDUT9X8Y/view?usp=drive_link",
+  },
 ];
 
 export const ISSUE_FILES: Record<string, IssueFile> = Object.fromEntries(

@@ -13,6 +13,7 @@ export const ALLOWED_ISSUE_FILES = {
   "1oDTnQQ2oJmv9OwAOzOmpZVdABh2FUq8v": "1K5",
   "163A9Ym3bbZ1UZb8JLMybyVi53KA3D199": "1K6",
   "1yaDlS3eWc8TTCih_9lsXqEthXAHST8kx": "1K7",
+  "1c15O6IKolMZNTJXuTc9hZqDeRDUT9X8Y": "1K8",
 };
 
 const MAX_BYTES = 80 * 1024 * 1024;

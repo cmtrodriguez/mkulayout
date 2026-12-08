@@ -22,6 +22,7 @@ import { CanvaDirectory } from "./components/CanvaDirectory";
 import IssueAssessment from "./components/IssueAssessment";
 import GuidelinesDesk from "./components/GuidelinesDesk";
 import SecMeets from "./components/SecMeets";
+import SecMeetMinutesModal from "./components/SecMeetMinutesModal";
 import { OFFICIAL_MEMBERS_MAP, getPreferredFirstName, resolveLayoutAssignee, resolveMemberEmail, getEditorDeputyEmails } from "./lib/memberUtils";
 import { AccentTheme, applyAccentCssVars } from "./lib/accentTheme";
 import { seededUuid } from "./lib/seededUuid";
@@ -321,6 +322,7 @@ export default function App() {
   const [showTaskForm, setShowTaskForm] = useState(false);
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [showNotificationsDropdown, setShowNotificationsDropdown] = useState(false);
+  const [showSecMeetMinutes, setShowSecMeetMinutes] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(false);
   const [editingIssueRowId, setEditingIssueRowId] = useState<string | null>(null);
   const [issueRowDraft, setIssueRowDraft] = useState<any | null>(null);
@@ -1848,6 +1850,19 @@ export default function App() {
           {/* Right actions: Theme toggle, Accessibility controls & Alerts dropdown */}
           <div className="flex items-center gap-1.5 sm:gap-3 w-full sm:w-auto justify-end">
 
+            {(userRole === "Layout Staffer" || userRole === "Layout Probi" || userRole === "Layout Staff Member") && (
+              <button
+                type="button"
+                onClick={() => setShowSecMeetMinutes(true)}
+                className="px-2.5 py-1.5 bg-neutral-50 hover:bg-neutral-100 dark:bg-neutral-800 dark:hover:bg-neutral-700 rounded-xl text-neutral-600 dark:text-neutral-200 border border-neutral-200 dark:border-neutral-700 transition-all flex items-center gap-1.5 cursor-pointer text-xs font-semibold shadow-xs"
+                title="View section meeting minutes"
+                aria-label="SecMeet Minutes"
+              >
+                <FileText className="w-4 h-4 text-brand-maroon dark:text-brand-maroon-light" />
+                <span className="hidden sm:inline font-mono text-[11px]">SecMeet Minutes</span>
+              </button>
+            )}
+
             {/* Shared tracker sheets (Editor & Deputy only) */}
             {(userRole === "Layout Editor" || userRole === "Layout Deputy") && (
               <>
@@ -1983,6 +1998,10 @@ export default function App() {
           </div>
 
         </div>
+
+        {showSecMeetMinutes && (
+          <SecMeetMinutesModal meetings={secMeets} onClose={() => setShowSecMeetMinutes(false)} />
+        )}
 
         {/* Tab Render panel (Curved, spacious container block) */}
         <main className="flex-grow flex flex-col">

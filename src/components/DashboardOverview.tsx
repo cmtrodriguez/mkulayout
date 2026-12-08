@@ -583,7 +583,7 @@ export default function DashboardOverview({
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 sm:gap-4 pt-0 sm:pt-1">
             
             {/* Left Side: Tasks list */}
-            <div className="xl:col-span-8 space-y-2 sm:space-y-3">
+            <div className={`${isStaffOrProbi ? "xl:col-span-6" : "xl:col-span-8"} space-y-2 sm:space-y-3`}>
               <div className="flex items-center justify-between pb-0.5 sm:pb-1">
                 <h3 className="font-sans font-black text-sm sm:text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">
                   My Layout Assignments
@@ -669,7 +669,7 @@ export default function DashboardOverview({
             </div>
 
             {/* Right Side: Deadlines timeline */}
-            <div className="xl:col-span-4 space-y-2 sm:space-y-3">
+            <div className={`${isStaffOrProbi ? "xl:col-span-3" : "xl:col-span-4"} space-y-2 sm:space-y-3`}>
               <div className="flex items-center justify-between pb-0.5 sm:pb-1">
                 <h3 className="font-sans font-black text-sm sm:text-lg text-neutral-900 dark:text-neutral-100 tracking-tight">
                   Deadlines Timeline
@@ -740,6 +740,14 @@ export default function DashboardOverview({
                 )}
               </div>
             </div>
+
+            {isStaffOrProbi && (
+              <div className="relative min-w-0 xl:col-span-3">
+                <div className="xl:absolute xl:inset-0 xl:flex xl:items-center xl:justify-center">
+                  <IssueCoverCarousel />
+                </div>
+              </div>
+            )}
 
           </div>
 
