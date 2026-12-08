@@ -119,12 +119,14 @@ export default function IssueCoverCarousel({ sizing = "height" }: IssueCoverCaro
           <button
             key={cover.fileId}
             onClick={() => setIndex(slide)}
-            className={`h-1.5 rounded-full transition-all cursor-pointer ${
-              slide === index ? "w-5 bg-white" : "w-1.5 bg-white/45 hover:bg-white/80"
-            }`}
+            className="w-6 h-6 flex items-center justify-center rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             aria-label={`Show issue ${cover.label} cover`}
             aria-current={slide === index}
-          />
+          >
+            <span className={`rounded-full transition-all ${
+              slide === index ? "w-2 h-2 bg-white" : "w-1.5 h-1.5 bg-white/45 hover:bg-white/80"
+            }`} />
+          </button>
         ))}
       </div>
     </div>
