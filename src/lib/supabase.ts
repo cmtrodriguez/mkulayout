@@ -58,12 +58,11 @@ export type AppProfile = {
   avatar_url?: string | null;
 };
 
-export interface TetrisHighScore {
-  memberName: string;
-  score: number;
-  level: number;
-  updatedAt: string;
-  isCurrentUser: boolean;
+export interface PitchBankEntry {
+  id: string;
+  authorName: string;
+  pitch: string;
+  createdAt: string;
 }
 
 // UUID validation helper
@@ -1053,49 +1052,47 @@ export function subscribeToLayoutRealtime(handlers: RealtimeHandlers): () => voi
   };
 }
 
-/* ------------------- Probi Tracker state (app_state row) ------------------- */
-export async function fetchTetrisHighScores(): Promise<TetrisHighScore[]> {
-  if (!supabase) throw new Error("Tetris leaderboard is unavailable without a Supabase connection.");
-  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (sessionError) {
-    console.error("Error reading the Tetris leaderboard session:", sessionError.message);
-    throw new Error(sessionError.message);
-  }
-
+/* ------------------- Pitch Bank ------------------- */
+export async function fetchPitchBankEntries(): Promise<PitchBankEntry[]> {
+  if (!supabase) throw new Error("Pitch Bank is unavailable without a Supabase connection.");
   const { data, error } = await supabase
-    .from("tetris_high_scores")
-    .select("user_id, member_name, score, level, updated_at")
-    .order("score", { ascending: false })
-    .order("level", { ascending: false })
-    .order("updated_at", { ascending: true })
-    .limit(10);
+    .from("pitch_bank_entries")
+    .select("id, author_name, pitch, created_at")
+    .order("created_at", { ascending: false });
   if (error) {
-    console.error("Error loading Tetris high scores:", error.message);
+    console.error("Error loading Pitch Bank entries:", error.message);
     throw new Error(error.message);
   }
-
-  const currentUserId = sessionData.session?.user.id;
   return (data || []).map((row: any) => ({
-    memberName: String(row.member_name ?? "Layout member"),
-    score: Number(row.score) || 0,
-    level: Number(row.level) || 1,
-    updatedAt: String(row.updated_at ?? ""),
-    isCurrentUser: String(row.user_id) === currentUserId
+    id: String(row.id),
+    authorName: String(row.author_name ?? "Layout member"),
+    pitch: String(row.pitch ?? ""),
+    createdAt: String(row.created_at ?? ""),
   }));
 }
 
-export async function submitTetrisHighScore(memberName: string, score: number, level: number): Promise<void> {
-  if (!supabase) throw new Error("Tetris score could not be saved without a Supabase connection.");
-  const { error } = await supabase.rpc("submit_tetris_high_score", {
-    p_member_name: memberName.trim(),
-    p_score: score,
-    p_level: level
+export async function submitPitchBankEntry(authorName: string, pitch: string): Promise<void> {
+  if (!supabase) throw new Error("Pitch could not be submitted without a Supabase connection.");
+  const { error } = await supabase.from("pitch_bank_entries").insert({
+    author_name: authorName.trim(),
+    pitch: pitch.trim(),
   });
   if (error) {
-    console.error("Error saving Tetris high score:", error.message);
+    console.error("Error submitting Pitch Bank entry:", error.message);
     throw new Error(error.message);
   }
 }
+
+export async function deletePitchBankEntry(id: string): Promise<void> {
+  if (!supabase) throw new Error("Pitch could not be deleted without a Supabase connection.");
+  const { error } = await supabase.from("pitch_bank_entries").delete().eq("id", id);
+  if (error) {
+    console.error("Error deleting Pitch Bank entry:", error.message);
+    throw new Error(error.message);
+  }
+}
+
+/* ------------------- Probi Tracker state (app_state row) ------------------- */
 
 export async function fetchProbiTrackerState(): Promise<ProbiTrackerState | null> {
   if (!supabase) return null;

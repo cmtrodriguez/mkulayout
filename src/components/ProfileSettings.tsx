@@ -1,4 +1,4 @@
-import React, { useCallback, useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { 
   User, Shield, Award, Settings, LogOut, Eye, EyeOff, Volume2, 
   Sparkles, CheckCircle, HelpCircle, Palette, Lock, Sun, Moon, 
@@ -12,7 +12,7 @@ import { OFFICIAL_MEMBERS_MAP, getOfficialFullName, getPreferredFirstName } from
 import { AccentTheme, ACCENT_OPTIONS } from "../lib/accentTheme";
 import { byReleaseDateDesc } from "../lib/taskDate";
 import { releaseFormatLabel } from "../lib/taskRelease";
-import { fetchTetrisHighScores, submitTetrisHighScore, type TetrisHighScore } from "../lib/supabase";
+import PitchBankCard from "./PitchBankCard";
 
 interface ProfileSettingsProps {
   currentUserRole: UserRole;
@@ -253,77 +253,6 @@ function tetrisHardDrop(state: TetrisGameState): TetrisGameState {
   return tetrisLockPiece({ ...state, piece: dropped, score: state.score + 2 * (y - state.piece.y) });
 }
 
-function TetrisLeaderboard({
-  scores,
-  loading,
-  saving,
-  error,
-  onRetry
-}: {
-  scores: TetrisHighScore[];
-  loading: boolean;
-  saving: boolean;
-  error: string;
-  onRetry: () => void;
-}) {
-  return (
-    <aside className="w-full lg:w-64 lg:shrink-0 rounded-xl border border-gray-100 dark:border-neutral-700 bg-neutral-50/70 dark:bg-neutral-800/50 p-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-          <h4 className="text-xs font-black text-gray-900 dark:text-neutral-100">High score ranking</h4>
-        </div>
-        {saving && <span className="text-[9px] font-semibold text-neutral-500 dark:text-neutral-400">Saving…</span>}
-      </div>
-
-      {error && (
-        <div className="space-y-1">
-          <p className="text-[10px] text-rose-600 dark:text-rose-400 break-words">{error}</p>
-          <button type="button" onClick={onRetry} disabled={loading} className="text-[10px] font-bold text-brand-maroon dark:text-brand-maroon-light underline disabled:opacity-50">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {loading && scores.length === 0 ? (
-        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">Loading rankings…</p>
-      ) : scores.length > 0 ? (
-        <ol className="max-h-64 overflow-y-auto space-y-1">
-          {scores.map((entry, index) => (
-            <li
-              key={`${entry.memberName}-${index}`}
-              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
-                entry.isCurrentUser
-                  ? "bg-brand-maroon/10 dark:bg-brand-maroon/20"
-                  : "bg-white/80 dark:bg-neutral-900/70"
-              }`}
-            >
-              <span className={`w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[9px] font-black ${
-                index === 0
-                  ? "bg-amber-400 text-amber-950"
-                  : "bg-neutral-200 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300"
-              }`}>
-                {index + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[10px] font-bold text-neutral-800 dark:text-neutral-200">
-                  {entry.memberName}{entry.isCurrentUser ? " (You)" : ""}
-                </p>
-                <p className="text-[9px] text-neutral-500 dark:text-neutral-400">Level {entry.level}</p>
-              </div>
-              <span className="shrink-0 font-mono text-[10px] font-black text-brand-maroon dark:text-brand-maroon-light">
-                {entry.score.toLocaleString()}
-              </span>
-            </li>
-          ))}
-        </ol>
-      ) : !loading && !error ? (
-        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">No scores yet. Be the first to play!</p>
-      ) : null}
-    </aside>
-  );
-}
-
 export default function ProfileSettings({
   currentUserRole,
   currentUserName,
@@ -376,52 +305,10 @@ export default function ProfileSettings({
   // Tetris mini-game state
   const [tetris, setTetris] = useState<TetrisGameState>(tetrisIdleState);
   const tetrisRef = useRef(tetris);
-  const [tetrisHighScores, setTetrisHighScores] = useState<TetrisHighScore[]>([]);
-  const [tetrisScoresLoading, setTetrisScoresLoading] = useState(true);
-  const [tetrisScoreSaving, setTetrisScoreSaving] = useState(false);
-  const [tetrisScoresError, setTetrisScoresError] = useState("");
-  const tetrisScoresRequest = useRef(0);
 
   useEffect(() => {
     tetrisRef.current = tetris;
   }, [tetris]);
-
-  const refreshTetrisHighScores = useCallback(async () => {
-    const requestId = ++tetrisScoresRequest.current;
-    setTetrisScoresLoading(true);
-    try {
-      const scores = await fetchTetrisHighScores();
-      if (requestId === tetrisScoresRequest.current) {
-        setTetrisHighScores(scores);
-        setTetrisScoresError("");
-      }
-    } catch (error) {
-      if (requestId === tetrisScoresRequest.current) {
-        setTetrisScoresError(error instanceof Error ? error.message : "The Tetris ranking could not be loaded.");
-      }
-    } finally {
-      if (requestId === tetrisScoresRequest.current) setTetrisScoresLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshTetrisHighScores();
-  }, [refreshTetrisHighScores]);
-
-  useEffect(() => {
-    if ((tetris.status !== "won" && tetris.status !== "over") || tetris.score <= 0) return;
-    setTetrisScoreSaving(true);
-    void (async () => {
-      try {
-        await submitTetrisHighScore(currentUserName || currentUserEmail, tetris.score, tetris.round);
-        await refreshTetrisHighScores();
-      } catch (error) {
-        setTetrisScoresError(error instanceof Error ? error.message : "Your Tetris score could not be saved.");
-      } finally {
-        setTetrisScoreSaving(false);
-      }
-    })();
-  }, [tetris.status, tetris.score, tetris.round, currentUserName, currentUserEmail, refreshTetrisHighScores]);
 
   // Gravity tick — the drop speed ramps up each round
   useEffect(() => {
@@ -1215,13 +1102,7 @@ export default function ProfileSettings({
               )}
             </div>
           </div>
-          <TetrisLeaderboard
-            scores={tetrisHighScores}
-            loading={tetrisScoresLoading}
-            saving={tetrisScoreSaving}
-            error={tetrisScoresError}
-            onRetry={() => { void refreshTetrisHighScores(); }}
-          />
+          <PitchBankCard currentUserRole={currentUserRole} currentUserName={currentUserName || currentUserEmail} />
         </div>
       </div>
     </div>
