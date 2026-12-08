@@ -690,9 +690,9 @@ export default function DashboardOverview({
                   </h4>
                 </div>
 
-                <div className="space-y-1.5 sm:space-y-2">
+                <div className={isStaffOrProbi ? "grid grid-cols-1 md:grid-cols-2 gap-1.5 sm:gap-2" : "space-y-1.5 sm:space-y-2"}>
                   {timelineEntries.length === 0 ? (
-                    <div className="py-3 text-center text-neutral-400 dark:text-neutral-500 text-xs">
+                    <div className={`py-3 text-center text-neutral-400 dark:text-neutral-500 text-xs ${isStaffOrProbi ? "md:col-span-2" : ""}`}>
                       No upcoming events in timeline.
                     </div>
                   ) : (
@@ -742,7 +742,7 @@ export default function DashboardOverview({
             </div>
 
             {isStaffOrProbi && (
-              <div className="min-w-0 xl:col-span-4 xl:col-start-9 xl:row-start-1 xl:row-span-2 flex items-start justify-center">
+              <div className="min-w-0 xl:col-span-4 xl:col-start-9 xl:row-start-1 xl:row-span-2 flex items-start justify-center xl:justify-end">
                 <div className="w-full max-w-[340px]">
                   <IssueCoverCarousel sizing="width" />
                 </div>
