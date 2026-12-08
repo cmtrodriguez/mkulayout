@@ -325,10 +325,14 @@ export async function exportSecMeetPdf(input: {
   setFont(true, false);
   doc.text("AGENDA:", MARGIN, y);
   y += LINE + 4;
-  meeting.agenda.forEach((item, index) => {
+  const agendaItems = [
+    ...meeting.agenda.map((item) => item.title),
+    ...(meeting.kind === "asynchronous" ? meeting.tasks.map((task) => task.title) : [])
+  ];
+  agendaItems.forEach((title, index) => {
     writeMarked(
       `${romanOf(index + 1)}.`,
-      [{ text: item.title, bold: false, italic: false, underline: false }],
+      [{ text: title, bold: false, italic: false, underline: false }],
       ITEM_MARK,
       ITEM_TEXT,
       "left",
